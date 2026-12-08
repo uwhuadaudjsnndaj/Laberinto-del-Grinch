@@ -4,11 +4,11 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.particles.DustParticleOptions;
 import org.joml.Vector3f;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.FireworkExplosion;
@@ -211,11 +211,12 @@ public class Juego {
             msg(p, "§a¡Busca las 3 llaves, libera al prisionero y escapa por la chimenea!");
         }
 
-        cuenta = 100; // 5 segundos
+        cuenta = 400; // 20 segundos: tutorial y cuenta regresiva
         actualizarBarra();
         lista.forEach(p -> {
             barra.addPlayer(p);
-            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 7));
+            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 400, 7));
+            Red.enviar(p, Red.TUTORIAL, List.of(), List.of());
         });
         s.sendSuccess(() -> Component.literal("Evento iniciado con " + lista.size() + " jugadores, " + n + " cupos."), true);
         return 1;
@@ -284,16 +285,14 @@ public class Juego {
         String[] q = ACERTIJOS[pregunta.get(id)];
         List<Integer> mezcla = new ArrayList<>(List.of(1, 2, 3));
         Collections.shuffle(mezcla);
-        msg(p, "§c§m          §r §f❄ ACERTIJO ❄ §a§m          ");
-        msg(p, "§e" + q[0]);
+        List<String> textos = new ArrayList<>();
+        textos.add(q[0]);
         for (int n = 1; n <= 3; n++) {
             int op = mezcla.get(n - 1);
             if (op == 1) correcta.put(id, n);
-            int numero = n;
-            p.sendSystemMessage(Component.literal("  §a[" + n + "] §f" + q[op]).withStyle(st -> st.withClickEvent(
-                    new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/laberinto responder " + numero))));
+            textos.add(q[op]);
         }
-        msg(p, "§7Abre el chat y haz clic en tu respuesta.");
+        Red.enviar(p, Red.ACERTIJO, textos, List.of());
         sonido(p.blockPosition(), SoundEvents.BELL_BLOCK);
     }
 
@@ -380,6 +379,12 @@ public class Juego {
         int pedestal = lab.pedestales.indexOf(pos);
         boolean falsa = lab.puertasFalsas.contains(pos);
         boolean secreto = lab.secretos.contains(pos);
+        if (pos.equals(lab.candado)) {
+            e.setCanceled(true);
+            e.setCancellationResult(InteractionResult.SUCCESS);
+            if (e.getHand() == InteractionHand.MAIN_HAND) liberar(p);
+            return;
+        }
         if (pedestal < 0 && !falsa && !secreto) return;
         e.setCanceled(true);
         e.setCancellationResult(InteractionResult.SUCCESS);
@@ -416,6 +421,10 @@ public class Juego {
         e.setCanceled(true);
         e.setCancellationResult(InteractionResult.SUCCESS);
         if (e.getHand() != InteractionHand.MAIN_HAND || !activo || !jugadores.contains(p.getUUID())) return;
+        liberar(p);
+    }
+
+    private static void liberar(ServerPlayer p) {
         if (libres.contains(p.getUUID())) {
             msg(p, "§e¡Corre a la chimenea!");
             return;
@@ -428,6 +437,13 @@ public class Juego {
         quitarLlaves(p);
         libres.add(p.getUUID());
         prisionero.swing(InteractionHand.MAIN_HAND);
+        // un prisionero guia salta desde la jaula hasta la chimenea
+        Prisionero guia = new Prisionero(LaberintoMod.PRISIONERO.get(), lab.level);
+        guia.saltar(Vec3.atBottomCenterOf(lab.candado.south().below()), Vec3.atBottomCenterOf(lab.chimenea));
+        guia.setCustomName(Component.literal("§a¡Sígueme!"));
+        guia.setCustomNameVisible(true);
+        agregar(guia);
+        sonido(lab.chimenea, SoundEvents.FIREWORK_ROCKET_LAUNCH);
         particulas(ParticleTypes.HEART, lab.prision, 12);
         titulo(p, "§a¡Chimenea abierta!", "§f¡Corre a escapar!");
         msg(p, "§aPrisionero: ¡Gracias! He abierto la chimenea para ti.");
@@ -444,7 +460,7 @@ public class Juego {
         if (!activo) return;
 
         if (cuenta > 0) {
-            if (cuenta % 20 == 0) {
+            if (cuenta <= 100 && cuenta % 20 == 0) {
                 for (ServerPlayer p : lab.level.players()) {
                     if (!jugadores.contains(p.getUUID())) continue;
                     titulo(p, "§e" + cuenta / 20, "§fPrepárate...");
@@ -492,6 +508,15 @@ public class Juego {
                 }
             }
         }
+        if (ticks % 10 == 0) enviarHud();
+        // camino de chispas de la jaula a la chimenea
+        if (!libres.isEmpty() && ticks % 5 == 0) {
+            Vec3 de = Vec3.atCenterOf(lab.candado.south()), a = Vec3.atCenterOf(lab.chimenea);
+            for (int i = 0; i <= 8; i++) {
+                Vec3 v = de.lerp(a, i / 8.0);
+                punto(ParticleTypes.HAPPY_VILLAGER, v.x, lab.chimenea.getY() + 0.2, v.z);
+            }
+        }
         if (ticks % 4 != 0) return;
 
         for (ServerPlayer p : List.copyOf(lab.level.players())) {
@@ -509,6 +534,23 @@ public class Juego {
                 escapar(p);
                 if (!activo) return;
             }
+        }
+    }
+
+    private static void enviarHud() {
+        for (ServerPlayer p : lab.level.players()) {
+            if (!jugadores.contains(p.getUUID())) continue;
+            boolean libre = libres.contains(p.getUUID());
+            int tengo = 0;
+            for (int i = 0; i < 3; i++)
+                if (libre || p.getInventory().countItem(llaves().get(i)) > 0) tengo |= 1 << i;
+            List<Integer> datos = new ArrayList<>(List.of(tengo, libre ? 1 : 0));
+            List<BlockPos> metas = new ArrayList<>();
+            for (Item llave : llaves()) metas.add(lab.pedestales.get(orden.indexOf(llave)));
+            metas.add(lab.candado);
+            metas.add(lab.chimenea);
+            for (BlockPos b : metas) datos.addAll(List.of(b.getX(), b.getY(), b.getZ()));
+            Red.enviar(p, Red.HUD, List.of(), datos);
         }
     }
 

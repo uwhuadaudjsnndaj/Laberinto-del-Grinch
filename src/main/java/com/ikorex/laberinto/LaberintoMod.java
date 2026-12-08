@@ -29,7 +29,7 @@ public class LaberintoMod {
     public static final RegistryObject<EntityType<Duende>> DUENDE = ENTIDADES.register("duende",
             () -> EntityType.Builder.of(Duende::new, MobCategory.MISC).sized(0.7F, 1.6F).build("duende"));
     public static final RegistryObject<EntityType<Prisionero>> PRISIONERO = ENTIDADES.register("prisionero",
-            () -> EntityType.Builder.of(Prisionero::new, MobCategory.MISC).sized(0.6F, 1.95F).build("prisionero"));
+            () -> EntityType.Builder.of(Prisionero::new, MobCategory.MISC).sized(1.0F, 2.7F).build("prisionero"));
 
     private static final DeferredRegister<Block> BLOQUES = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
 
@@ -56,9 +56,15 @@ public class LaberintoMod {
 
     public static final RegistryObject<Block> TRONO = bloque("trono", 6);
 
+    public static final RegistryObject<Block> CANDADO = bloque("candado", 8);
+    public static final RegistryObject<Block> ESFERA = bloque("esfera", 12);
+
     private static RegistryObject<Block> bloque(String nombre, int luz) {
-        return BLOQUES.register(nombre, () -> new Block(BlockBehaviour.Properties.of()
-                .strength(-1.0F, 3600000.0F).lightLevel(s -> luz)));
+        BlockBehaviour.Properties props = BlockBehaviour.Properties.of()
+                .strength(-1.0F, 3600000.0F).lightLevel(s -> luz);
+        boolean pieza = nombre.startsWith("regalo") || nombre.equals("pedestal") || nombre.equals("farol")
+                || nombre.equals("esfera") || nombre.equals("candado");
+        return BLOQUES.register(nombre, () -> new Block(pieza ? props.noOcclusion() : props));
     }
 
     private static RegistryObject<Item> llave(String nombre) {
@@ -75,6 +81,7 @@ public class LaberintoMod {
             e.put(MUNECO.get(), Duende.atributos().add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, 0.2).build());
             e.put(PRISIONERO.get(), Prisionero.atributos().build());
         });
+        Red.registrar();
         MinecraftForge.EVENT_BUS.register(new Juego());
     }
 }

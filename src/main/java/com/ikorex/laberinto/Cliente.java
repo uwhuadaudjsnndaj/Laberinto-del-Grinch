@@ -74,7 +74,12 @@ public class Cliente {
     public static void renderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(LaberintoMod.DUENDE.get(), DuendeRender::new);
         e.registerEntityRenderer(LaberintoMod.PRISIONERO.get(),
-                c -> new Simple<>(c, new PrisioneroModelo(c.bakeLayer(CAPA_PRISIONERO)), "prisionero"));
+                c -> new Simple<Prisionero, PrisioneroModelo>(c, new PrisioneroModelo(c.bakeLayer(CAPA_PRISIONERO)), "prisionero") {
+                    @Override
+                    protected void scale(Prisionero p, com.mojang.blaze3d.vertex.PoseStack pila, float parcial) {
+                        pila.scale(1.4F, 1.4F, 1.4F);
+                    }
+                });
         e.registerEntityRenderer(LaberintoMod.LLAVE_FLOTANTE.get(), LlaveRender::new);
         e.registerEntityRenderer(LaberintoMod.MUNECO.get(),
                 c -> new Simple<>(c, new MunecoModelo(c.bakeLayer(CAPA_MUNECO)), "muneco"));

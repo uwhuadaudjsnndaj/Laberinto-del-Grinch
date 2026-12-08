@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
@@ -22,7 +23,7 @@ public class Laberinto {
     final Set<BlockPos> puertasFalsas = new HashSet<>();
     final Set<BlockPos> secretos = new HashSet<>();
     final List<BlockPos> inicios = new ArrayList<>();
-    BlockPos prision, chimenea, meta;
+    BlockPos prision, chimenea, meta, candado;
 
     private final boolean[][] pared = new boolean[LADO][LADO];
     private final Random azar = new Random();
@@ -115,14 +116,35 @@ public class Laberinto {
             poner(pos(cx - 4, 1, cz - 1), cajas[(i + 1) % 3].defaultBlockState());
             poner(pos(cx + 4, 1, cz - 4), cajas[(i + 2) % 3].defaultBlockState());
         }
-        // jaula del prisionero: fondo y lados, abierta por el frente
+        // jaula cerrada del prisionero, con candado al frente (lado sur)
         int px = centro(zonas.get(3)[0] + 1), pz = centro(zonas.get(3)[1] + 1);
-        for (int y = 1; y <= 3; y++)
-            for (int i = -1; i <= 1; i++) {
-                poner(pos(px + i, y, pz - 1), Blocks.IRON_BARS.defaultBlockState()
-                        .setValue(net.minecraft.world.level.block.IronBarsBlock.EAST, true)
-                        .setValue(net.minecraft.world.level.block.IronBarsBlock.WEST, true));
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockState reja = Blocks.IRON_BARS.defaultBlockState()
+                        .setValue(IronBarsBlock.EAST, dz != 0 && dx < 1)
+                        .setValue(IronBarsBlock.WEST, dz != 0 && dx > -1)
+                        .setValue(IronBarsBlock.SOUTH, dx != 0 && dz < 1)
+                        .setValue(IronBarsBlock.NORTH, dx != 0 && dz > -1);
+                for (int y = 1; y <= 3; y++) poner(pos(px + dx, y, pz + dz), reja);
+                poner(pos(px + dx, 4, pz + dz), LaberintoMod.TRONO.get().defaultBlockState());
             }
+        candado = pos(px, 2, pz + 1);
+        poner(candado, LaberintoMod.CANDADO.get().defaultBlockState());
+        // chimenea alta (se construyo la base antes; aqui sube hasta el techo)
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                if (dx != 0 || dz != 0)
+                    for (int y = 2; y <= 3; y++)
+                        poner(chimenea.offset(dx, y, dz), LaberintoMod.LADRILLO_CHIMENEA.get().defaultBlockState());
+        poner(chimenea.offset(-1, 2, -1), LaberintoMod.FAROL.get().defaultBlockState());
+        poner(chimenea.offset(1, 2, -1), LaberintoMod.FAROL.get().defaultBlockState());
+        // esferas colgando del techo en las salas
+        for (int i = 0; i < 4; i++) {
+            int cx = centro(zonas.get(i)[0] + 1), cz = centro(zonas.get(i)[1] + 1);
+            for (int[] d : new int[][]{{-4, 3}, {4, -2}, {1, 4}, {-2, -4}})
+                poner(pos(cx + d[0], ALTO, cz + d[1]), LaberintoMod.ESFERA.get().defaultBlockState());
+        }
     }
 
     /** Trono detras del pedestal, con escalon dorado y dos columnas con farol. */

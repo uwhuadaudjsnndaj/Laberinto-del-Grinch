@@ -3,6 +3,6 @@ loaderVersion="[52,)"
 license="All Rights Reserved"
 [[mods]]
 modId="laberinto"
-version="6.0.0"
+version="7.0.0"
 displayName="Laberinto del Gruñón"
 description="Evento: 3 llaves, acertijos, trampas, un duende perseguidor y un prisionero que liberar."

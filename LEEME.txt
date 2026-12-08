@@ -15,10 +15,10 @@ USO (operador):
   /laberinto detener
 
 JUGAR:
-  Clic derecho en el pedestal de la llave -> acertijo -> abre el chat y haz clic en la respuesta
+  Clic derecho en el pedestal de la llave -> acertijo en pantalla
   Hay 15 acertijos al azar. Si fallas, esperas 8 segundos.
   Hielo agrietado = trampa. Muro con un punto dorado = camino secreto. Algunas puertas son falsas.
-  Con las 3 llaves, clic derecho al Prisionero y entra en la chimenea.
+  Con las 3 llaves, clic derecho en el candado de la jaula y entra en la chimenea.
 
 Cada jugador consigue sus propias 3 llaves, así 60 pueden jugar a la vez.
 Tras reiniciar el servidor hay que volver a generar el laberinto.
@@ -32,3 +32,5 @@ podio y fuegos artificiales al final.
 VERSION 4: prisionero con modelo propio, Muñeco Gruñón (congela) y bloques propios.
 
 VERSION 5: mobs rehechos con más detalle y animaciones; tronos con llave flotante.
+
+VERSION 7: tutorial, acertijos en pantalla, HUD con flecha, decoración 3D, jaula y prisionero guía.

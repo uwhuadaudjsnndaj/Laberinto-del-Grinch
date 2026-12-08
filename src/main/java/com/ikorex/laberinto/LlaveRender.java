@@ -46,16 +46,6 @@ public class LlaveRender extends EntityRenderer<LlaveFlotante> {
         pila.scale(escala, escala, escala);
         dibujar(llave, e, pila, buffer);
         pila.popPose();
-        // tres llaves pequenas orbitando
-        for (int i = 0; i < 3; i++) {
-            pila.pushPose();
-            pila.translate(0, 0.35F + Mth.sin(t * 0.1F + i * 2) * 0.2F, 0);
-            pila.mulPose(Axis.YP.rotationDegrees(-t * 4.0F + i * 120));
-            pila.translate(0.85F, 0, 0);
-            pila.scale(0.4F, 0.4F, 0.4F);
-            dibujar(llave, e, pila, buffer);
-            pila.popPose();
-        }
         super.render(e, yaw, parcial, pila, buffer, luz);
     }
 
