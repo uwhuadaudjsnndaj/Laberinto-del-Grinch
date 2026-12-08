@@ -1,0 +1,34 @@
+LABERINTO DEL GRUÑÓN - Forge 1.21.1
+
+COMPILAR (PC con JDK 21 e internet):
+  Windows:  gradlew.bat build
+  Linux:    ./gradlew build
+  El .jar queda en build/libs/
+Sin PC potente: sube la carpeta a GitHub y la pestaña Actions compila el .jar.
+
+INSTALAR: pon el .jar en la carpeta mods del SERVIDOR y de CADA jugador (Forge 52).
+
+USO (operador):
+  /laberinto generar     construye 61x61 bloques a tu lado (hazlo en un mundo plano o zona vacía)
+  /laberinto iniciar     mete a los jugadores (no creativo/espectador); 30 cupos
+  /laberinto iniciar 15  otra cantidad de cupos
+  /laberinto detener
+
+JUGAR:
+  Clic derecho en el pedestal de la llave -> acertijo -> abre el chat y haz clic en la respuesta
+  Hay 15 acertijos al azar. Si fallas, esperas 8 segundos.
+  Hielo agrietado = trampa. Muro con un punto dorado = camino secreto. Algunas puertas son falsas.
+  Con las 3 llaves, clic derecho al Prisionero y entra en la chimenea.
+
+Cada jugador consigue sus propias 3 llaves, así 60 pueden jugar a la vez.
+Tras reiniciar el servidor hay que volver a generar el laberinto.
+
+VERSION 2: cuenta regresiva de 5 s, barra de clasificados, títulos en pantalla,
+espirales de partículas, nieve, latido de aviso y animaciones de los personajes.
+
+VERSION 3: duendes con modelo propio y ojos que brillan, decoración navideña,
+podio y fuegos artificiales al final.
+
+VERSION 4: prisionero con modelo propio, Muñeco Gruñón (congela) y bloques propios.
+
+VERSION 5: mobs rehechos con más detalle y animaciones; tronos con llave flotante.
