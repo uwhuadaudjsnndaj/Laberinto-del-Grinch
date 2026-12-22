@@ -1,22 +1,21 @@
 package com.ikorex.laberinto;
 
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Mob;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.layers.EyesLayer;
 
-@Mod.EventBusSubscriber(modid = LaberintoMod.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-public class Cliente {
+public class Cliente implements ClientModInitializer {
     private static ModelLayerLocation capaDe(String nombre) {
         return new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(LaberintoMod.ID, nombre), "main");
     }
@@ -85,36 +84,34 @@ public class Cliente {
         }
     }
 
-    @SubscribeEvent
-    public static void capas(EntityRenderersEvent.RegisterLayerDefinitions e) {
-        e.registerLayerDefinition(CAPA_MUNECO, MunecoModelo::capa);
-        e.registerLayerDefinition(CAPA_PRISIONERO, PrisioneroModelo::capa);
-        e.registerLayerDefinition(CAPA_DUENDE, DuendeModelo::capa);
-        e.registerLayerDefinition(CAPA_MANO, ManoModelo::capa);
-    }
+    @Override
+    public void onInitializeClient() {
+        EntityModelLayerRegistry.registerModelLayer(CAPA_MUNECO, MunecoModelo::capa);
+        EntityModelLayerRegistry.registerModelLayer(CAPA_PRISIONERO, PrisioneroModelo::capa);
+        EntityModelLayerRegistry.registerModelLayer(CAPA_DUENDE, DuendeModelo::capa);
+        EntityModelLayerRegistry.registerModelLayer(CAPA_MANO, ManoModelo::capa);
 
-    @SubscribeEvent
-    public static void renderers(EntityRenderersEvent.RegisterRenderers e) {
-        e.registerEntityRenderer(LaberintoMod.DUENDE.get(), DuendeRender::new);
-        e.registerEntityRenderer(LaberintoMod.PRISIONERO.get(),
+        EntityRendererRegistry.register(LaberintoMod.DUENDE, DuendeRender::new);
+        EntityRendererRegistry.register(LaberintoMod.PRISIONERO,
                 c -> new Simple<Prisionero, PrisioneroModelo>(c, new PrisioneroModelo(c.bakeLayer(CAPA_PRISIONERO)), "prisionero") {
                     @Override
                     protected void scale(Prisionero p, com.mojang.blaze3d.vertex.PoseStack pila, float parcial) {
                         pila.scale(1.4F, 1.4F, 1.4F);
                     }
                 });
-        e.registerEntityRenderer(LaberintoMod.LLAVE_FLOTANTE.get(), LlaveRender::new);
-        e.registerEntityRenderer(LaberintoMod.MUNECO.get(), MunecoRender::new);
-        e.registerEntityRenderer(LaberintoMod.MANO.get(),
+        EntityRendererRegistry.register(LaberintoMod.LLAVE_FLOTANTE, LlaveRender::new);
+        EntityRendererRegistry.register(LaberintoMod.MUNECO, MunecoRender::new);
+        EntityRendererRegistry.register(LaberintoMod.MANO,
                 c -> new ManoRender(c, new ManoModelo(c.bakeLayer(CAPA_MANO))));
-    }
 
-    @SubscribeEvent
-    public static void pestana(BuildCreativeModeTabContentsEvent e) {
-        if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-            e.accept(LaberintoMod.LLAVE_ROJA.get());
-            e.accept(LaberintoMod.LLAVE_VERDE.get());
-            e.accept(LaberintoMod.LLAVE_DORADA.get());
-        }
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(pestana -> {
+            pestana.accept(LaberintoMod.LLAVE_ROJA);
+            pestana.accept(LaberintoMod.LLAVE_VERDE);
+            pestana.accept(LaberintoMod.LLAVE_DORADA);
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(Red.Mensaje.CANAL, (mensaje, contexto) -> Interfaz.recibir(mensaje));
+        Interfaz.registrar();
+        EfectosCliente.registrar();
     }
 }

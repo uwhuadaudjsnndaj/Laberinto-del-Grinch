@@ -1,20 +1,14 @@
 package com.ikorex.laberinto;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderPlayerEvent;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 /** Hace que el jugador agarrado se hunda en el suelo y se vea a si mismo. */
-@Mod.EventBusSubscriber(modid = LaberintoMod.ID, value = Dist.CLIENT)
 public class EfectosCliente {
     private static CameraType camaraAntes;
     private static boolean desplazado;
@@ -27,29 +21,31 @@ public class EfectosCliente {
         return null;
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void antes(RenderPlayerEvent.Pre e) {
-        ManoSombra m = manoDe(e.getEntity());
+    static void registrar() {
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> tick());
+    }
+
+    /** Lo llama PlayerRendererMixin antes de dibujar un jugador. */
+    public static void antes(Entity jugador, PoseStack pila, float parcial) {
+        ManoSombra m = manoDe(jugador);
         if (m == null) return;
-        float t = m.tickCount + e.getPartialTick();
+        float t = m.tickCount + parcial;
         float fuerza = ManoSombra.forcejeo(t);
-        e.getPoseStack().pushPose();
-        e.getPoseStack().translate(Mth.sin(t * 2.6F) * 0.06F * fuerza, ManoSombra.altura(t),
+        pila.pushPose();
+        pila.translate(Mth.sin(t * 2.6F) * 0.06F * fuerza, ManoSombra.altura(t),
                 Mth.cos(t * 3.1F) * 0.04F * fuerza);
-        e.getPoseStack().mulPose(Axis.ZP.rotationDegrees(Mth.sin(t * 1.4F) * 11F * fuerza));
-        e.getPoseStack().mulPose(Axis.XP.rotationDegrees(Mth.sin(t * 1.9F) * 7F * fuerza));
+        pila.mulPose(Axis.ZP.rotationDegrees(Mth.sin(t * 1.4F) * 11F * fuerza));
+        pila.mulPose(Axis.XP.rotationDegrees(Mth.sin(t * 1.9F) * 7F * fuerza));
         desplazado = true;
     }
 
-    @SubscribeEvent
-    public static void despues(RenderPlayerEvent.Post e) {
+    public static void despues(PoseStack pila) {
         if (!desplazado) return;
         desplazado = false;
-        e.getPoseStack().popPose();
+        pila.popPose();
     }
 
-    @SubscribeEvent
-    public static void tick(TickEvent.ClientTickEvent.Post e) {
+    private static void tick() {
         Minecraft mc = Minecraft.getInstance();
         boolean agarrado = mc.player != null && manoDe(mc.player) != null;
         if (agarrado && camaraAntes == null) {
@@ -62,25 +58,23 @@ public class EfectosCliente {
     }
 
     /** La camara se acerca lentamente mientras sube la mano y se abre de golpe al agarrar. */
-    @SubscribeEvent
-    public static void acercar(ViewportEvent.ComputeFov e) {
+    public static double acercar(double fov, float parcial) {
         ManoSombra m = manoDe(Minecraft.getInstance().player);
-        if (m == null) return;
-        float t = m.tickCount + (float) e.getPartialTick();
+        if (m == null) return fov;
+        float t = m.tickCount + parcial;
         float cerca = Mth.clamp(t / ManoSombra.AGARRE, 0F, 1F);
         float soltar = Mth.clamp((t - ManoSombra.AGARRE) / 4F, 0F, 1F);
-        e.setFOV(e.getFOV() * (1.0 - 0.28 * cerca * (1F - soltar)));
+        return fov * (1.0 - 0.28 * cerca * (1F - soltar));
     }
 
-    @SubscribeEvent
-    public static void temblor(ViewportEvent.ComputeCameraAngles e) {
+    public static void temblor(PoseStack pila, float parcial) {
         ManoSombra m = manoDe(Minecraft.getInstance().player);
         if (m == null) return;
-        float t = m.tickCount + (float) e.getPartialTick();
+        float t = m.tickCount + parcial;
         // sacudida fuerte al agarrar y en cada tiron
         float golpe = Math.max(0F, 1F - Math.abs(t - ManoSombra.CERRADA) / 5F);
         float fuerza = 0.8F + ManoSombra.forcejeo(t) * 2F + golpe * 7F;
-        e.setRoll(e.getRoll() + Mth.sin(t * 2.3F) * fuerza);
-        e.setPitch(e.getPitch() + Mth.sin(t * 3.7F) * golpe * 4F);
+        pila.mulPose(Axis.ZP.rotationDegrees(Mth.sin(t * 2.3F) * fuerza));
+        pila.mulPose(Axis.XP.rotationDegrees(Mth.sin(t * 3.7F) * golpe * 4F));
     }
 }

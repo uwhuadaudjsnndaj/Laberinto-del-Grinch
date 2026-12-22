@@ -1,8 +1,0 @@
-modLoader="javafml"
-loaderVersion="[52,)"
-license="All Rights Reserved"
-[[mods]]
-modId="laberinto"
-version="8.2.0"
-displayName="Laberinto del Gruñón"
-description="Evento: 3 llaves, acertijos, trampas, un duende perseguidor y un prisionero que liberar."

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "laberinto",
+  "version": "8.2.0",
+  "name": "Laberinto del Gruñón",
+  "description": "Evento: 3 llaves, acertijos, trampas, un duende perseguidor y un prisionero que liberar.",
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.ikorex.laberinto.LaberintoMod"],
+    "client": ["com.ikorex.laberinto.Cliente"]
+  },
+  "mixins": ["laberinto.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

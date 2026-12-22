@@ -61,15 +61,15 @@ public class Mapa {
             if (!level.hasChunkAt(p)) level.getChunkAt(p);
             BlockState s = level.getBlockState(p);
             if (s.isAir()) continue;
-            if (s.is(LaberintoMod.PEDESTAL.get())) {
+            if (s.is(LaberintoMod.PEDESTAL)) {
                 if (n < 3) pedestal[n++] = p.immutable();
-            } else if (s.is(LaberintoMod.CANDADO.get())) {
+            } else if (s.is(LaberintoMod.CANDADO)) {
                 candado = p.immutable();
             } else if (s.is(Blocks.MAGENTA_GLAZED_TERRACOTTA)) {
                 chimenea = p.above().immutable();
-            } else if (s.is(LaberintoMod.HIELO_TRAMPA.get())) {
+            } else if (s.is(LaberintoMod.HIELO_TRAMPA)) {
                 trampas.add(p.above().immutable());
-            } else if (s.is(LaberintoMod.MURO_SECRETO.get())) {
+            } else if (s.is(LaberintoMod.MURO_SECRETO)) {
                 secretos.add(p.immutable());
             } else if (s.is(Blocks.SPRUCE_DOOR)) {
                 puertasFalsas.add(p.immutable());

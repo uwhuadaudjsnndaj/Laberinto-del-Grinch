@@ -1,4 +1,4 @@
-LABERINTO DEL GRUÑÓN - Forge 1.21.1
+LABERINTO DEL GRUÑÓN - Fabric 1.21.1
 
 COMPILAR (PC con JDK 21 e internet):
   Windows:  gradlew.bat build
@@ -6,7 +6,7 @@ COMPILAR (PC con JDK 21 e internet):
   El .jar queda en build/libs/
 Sin PC potente: sube la carpeta a GitHub y la pestaña Actions compila el .jar.
 
-INSTALAR: pon el .jar en la carpeta mods del SERVIDOR y de CADA jugador (Forge 52).
+INSTALAR: pon el .jar en la carpeta mods del SERVIDOR y de CADA jugador (Fabric Loader 0.16 o más nuevo) junto con Fabric API.
 
 USO (operador) - VERSION 8, el mapa ya está construido (el mod no pone ni quita el mapa):
   1. Ponte en el centro del mapa y usa:  /laberinto detectar        (radio 64)

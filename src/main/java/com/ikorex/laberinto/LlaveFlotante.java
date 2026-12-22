@@ -64,9 +64,9 @@ public class LlaveFlotante extends Entity {
 
     public Item llave() {
         return switch (entityData.get(COLOR)) {
-            case 0 -> LaberintoMod.LLAVE_ROJA.get();
-            case 1 -> LaberintoMod.LLAVE_VERDE.get();
-            default -> LaberintoMod.LLAVE_DORADA.get();
+            case 0 -> LaberintoMod.LLAVE_ROJA;
+            case 1 -> LaberintoMod.LLAVE_VERDE;
+            default -> LaberintoMod.LLAVE_DORADA;
         };
     }
 

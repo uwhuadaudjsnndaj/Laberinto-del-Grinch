@@ -55,13 +55,13 @@ final class Agarre {
             }
         }
         d.pos = pos;
-        d.mano = new ManoSombra(LaberintoMod.MANO.get(), level);
+        d.mano = new ManoSombra(LaberintoMod.MANO, level);
         d.mano.moveTo(pos.x, pos.y, pos.z, d.yaw, 0);
         d.mano.setVictima(p.getId());
         level.addFreshEntity(d.mano);
         activos.put(p.getUUID(), d);
         // una sola pista de suspenso, sincronizada con la animacion
-        SoundEvent pista = LaberintoMod.SONIDO_MANO.get();
+        SoundEvent pista = LaberintoMod.SONIDO_MANO;
         p.playNotifySound(pista, SoundSource.HOSTILE, 1F, 1F);
         level.playSound(p, pos.x, pos.y, pos.z, pista, SoundSource.HOSTILE, 1F, 1F);
         p.connection.teleport(pos.x, pos.y, pos.z, d.yaw, -25F);

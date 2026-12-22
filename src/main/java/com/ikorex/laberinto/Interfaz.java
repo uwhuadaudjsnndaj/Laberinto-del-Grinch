@@ -2,6 +2,7 @@ package com.ikorex.laberinto;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -10,28 +11,31 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 
 /** Pantallas propias (tutorial y acertijo) y HUD con llaves giratorias. */
-@Mod.EventBusSubscriber(modid = LaberintoMod.ID, value = Dist.CLIENT)
 public class Interfaz {
     private static List<Integer> hud;
+    private static long hudRecibido;
+
+    static void registrar() {
+        HudRenderCallback.EVENT.register((g, delta) -> dibujarHud(g));
+    }
 
     static void recibir(Red.Mensaje m) {
         Minecraft mc = Minecraft.getInstance();
-        if (m.tipo() == Red.HUD) hud = m.numeros();
+        if (m.tipo() == Red.HUD) {
+            hud = m.numeros();
+            hudRecibido = System.currentTimeMillis();
+        }
         else if (m.tipo() == Red.TUTORIAL) mc.setScreen(new Tutorial());
         else mc.setScreen(new Acertijo(m.textos()));
     }
 
     private static Item llave(int i) {
-        return i == 0 ? LaberintoMod.LLAVE_ROJA.get()
-                : i == 1 ? LaberintoMod.LLAVE_VERDE.get() : LaberintoMod.LLAVE_DORADA.get();
+        return i == 0 ? LaberintoMod.LLAVE_ROJA
+                : i == 1 ? LaberintoMod.LLAVE_VERDE : LaberintoMod.LLAVE_DORADA;
     }
 
     private static float tiempo() {
@@ -64,12 +68,11 @@ public class Interfaz {
         }
     }
 
-    @SubscribeEvent
-    public static void dibujarHud(CustomizeGuiOverlayEvent.BossEventProgress e) {
+    private static void dibujarHud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
-        if (hud == null || hud.size() < 17 || mc.player == null) return;
-        if (!e.getBossEvent().getName().getString().contains("❄")) return;
-        GuiGraphics g = e.getGuiGraphics();
+        if (hud == null || hud.size() < 17 || mc.player == null || mc.options.hideGui) return;
+        // el servidor lo envia cada medio segundo: si deja de llegar, se oculta
+        if (System.currentTimeMillis() - hudRecibido > 1500) return;
         int tengo = hud.get(0);
         boolean libre = hud.get(1) == 1;
         marco(g, 8, 8, 118, 62);

@@ -1,6 +1,19 @@
 package com.ikorex.laberinto;
 
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -35,18 +48,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.util.*;
 
@@ -158,17 +163,17 @@ public class Juego {
         for (int i = 0; i < lab.duendes; i++) {
             BlockPos p = i < lab.duendesEn.size() ? lab.duendesEn.get(i) : puntoLejano(usados);
             usados.add(p);
-            soltar(new Duende(LaberintoMod.DUENDE.get(), lab.level), p, "§2Duende Gruñón");
+            soltar(new Duende(LaberintoMod.DUENDE, lab.level), p, "§2Duende Gruñón");
         }
         for (int i = 0; i < lab.munecos; i++) {
             BlockPos p = i < lab.munecosEn.size() ? lab.munecosEn.get(i) : puntoLejano(usados);
             usados.add(p);
-            soltar(new Muneco(LaberintoMod.MUNECO.get(), lab.level), p, "§bMuñeco Gruñón");
+            soltar(new Muneco(LaberintoMod.MUNECO, lab.level), p, "§bMuñeco Gruñón");
         }
     }
 
     private static List<Item> llaves() {
-        return List.of(LaberintoMod.LLAVE_ROJA.get(), LaberintoMod.LLAVE_VERDE.get(), LaberintoMod.LLAVE_DORADA.get());
+        return List.of(LaberintoMod.LLAVE_ROJA, LaberintoMod.LLAVE_VERDE, LaberintoMod.LLAVE_DORADA);
     }
 
     private static void msg(ServerPlayer p, String texto) {
@@ -187,19 +192,30 @@ public class Juego {
         lab.level.sendParticles(tipo, p.getX() + 0.5, p.getY() + 1, p.getZ() + 0.5, cantidad, 0.4, 0.6, 0.4, 0.02);
     }
 
+    void registrar() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, registros, entorno) -> comandos(dispatcher));
+        ServerTickEvents.END_SERVER_TICK.register(this::tick);
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entidad, fuente, cantidad) -> muerte(entidad));
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entidad, fuente, cantidad) -> golpe(entidad, fuente));
+        ServerPlayConnectionEvents.DISCONNECT.register((conexion, server) -> salida(conexion.player));
+        ServerPlayConnectionEvents.JOIN.register((conexion, envio, server) -> entrada(conexion.player));
+        UseBlockCallback.EVENT.register(this::bloque);
+        UseEntityCallback.EVENT.register((jugador, mundo, mano, entidad, golpe) -> npc(jugador, mano, entidad, golpe == null));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> apagar());
+    }
+
     // ---------- comandos ----------
     private static final List<String> PUNTOS = List.of("pedestal1", "pedestal2", "pedestal3", "prisionero",
             "candado", "chimenea", "inicio", "duende", "muneco", "trampa", "puertafalsa", "secreto");
 
-    @SubscribeEvent
-    public void comandos(RegisterCommandsEvent e) {
+    private void comandos(CommandDispatcher<CommandSourceStack> dispatcher) {
         var marcar = Commands.literal("marcar").requires(s -> s.hasPermission(2));
         var borrar = Commands.literal("borrar").requires(s -> s.hasPermission(2));
         for (String punto : PUNTOS) {
             marcar.then(Commands.literal(punto).executes(c -> marcar(c.getSource(), punto)));
             borrar.then(Commands.literal(punto).executes(c -> borrar(c.getSource(), punto)));
         }
-        e.getDispatcher().register(Commands.literal("laberinto")
+        dispatcher.register(Commands.literal("laberinto")
                 .then(Commands.literal("detectar").requires(s -> s.hasPermission(2))
                         .executes(c -> detectar(c.getSource(), 64))
                         .then(Commands.argument("radio", IntegerArgumentType.integer(10, 150))
@@ -358,13 +374,13 @@ public class Juego {
         // llave grande flotando sobre cada trono
         for (int i = 0; i < 3; i++) {
             BlockPos p = lab.pedestal[i];
-            LlaveFlotante f = new LlaveFlotante(LaberintoMod.LLAVE_FLOTANTE.get(), lab.level);
+            LlaveFlotante f = new LlaveFlotante(LaberintoMod.LLAVE_FLOTANTE, lab.level);
             f.moveTo(p.getX() + 0.5, p.getY() + 1.1, p.getZ() + 0.5, 0, 0);
             f.setColor(llaves().indexOf(orden.get(i)));
             agregar(f);
         }
 
-        Prisionero pr = new Prisionero(LaberintoMod.PRISIONERO.get(), lab.level);
+        Prisionero pr = new Prisionero(LaberintoMod.PRISIONERO, lab.level);
         pr.moveTo(lab.prision.getX() + 0.5, lab.prision.getY(), lab.prision.getZ() + 0.5, 0, 0);
         pr.setCustomName(Component.literal("§6Prisionero Navideño"));
         pr.setCustomNameVisible(true);
@@ -495,28 +511,27 @@ public class Juego {
     }
 
     /** Morir en el evento no muestra la pantalla de muerte: sale la mano. */
-    @SubscribeEvent
-    public void muerte(LivingDeathEvent e) {
-        if (!activo || !(e.getEntity() instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return;
-        e.setCanceled(true);
+    /** false = se cancela la muerte. */
+    private boolean muerte(LivingEntity entidad) {
+        if (!activo || !(entidad instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return true;
         p.setHealth(p.getMaxHealth());
         p.clearFire();
         if (!Agarre.agarrado(p.getUUID())) titulo(p, "§4§lHAS MUERTO", "§7Algo sale del suelo...");
         // si cayo al vacio no hay suelo del que salga la mano
         if (p.getY() < lab.chimenea.getY() - 12) aparecer(p, lab.inicios.get(0));
         Agarre.iniciar(p, true);
+        return false;
     }
 
-    @SubscribeEvent
-    public void golpe(LivingAttackEvent e) {
-        if (!activo || !(e.getEntity() instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return;
+    /** false = se cancela el daño. */
+    private boolean golpe(LivingEntity entidad, DamageSource fuente) {
+        if (!activo || !(entidad instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return true;
         // sin PvP, y nada te dania mientras la mano te arrastra
-        if (e.getSource().getEntity() instanceof ServerPlayer || Agarre.agarrado(p.getUUID())) e.setCanceled(true);
+        return !(fuente.getEntity() instanceof ServerPlayer) && !Agarre.agarrado(p.getUUID());
     }
 
-    @SubscribeEvent
-    public void salida(PlayerEvent.PlayerLoggedOutEvent e) {
-        if (!activo || !(e.getEntity() instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return;
+    private void salida(ServerPlayer p) {
+        if (!activo || !jugadores.contains(p.getUUID())) return;
         boolean muerto = Agarre.eliminaba(p.getUUID());
         Agarre.cancelar(p.getUUID());
         barra.removePlayer(p);
@@ -526,9 +541,8 @@ public class Juego {
         }
     }
 
-    @SubscribeEvent
-    public void entrada(PlayerEvent.PlayerLoggedInEvent e) {
-        if (activo && e.getEntity() instanceof ServerPlayer p && jugadores.contains(p.getUUID())) barra.addPlayer(p);
+    private void entrada(ServerPlayer p) {
+        if (activo && jugadores.contains(p.getUUID())) barra.addPlayer(p);
     }
 
     private static void preguntar(ServerPlayer p, int pedestal) {
@@ -589,7 +603,7 @@ public class Juego {
     }
 
     private static void animarLlave(ServerPlayer p, int color) {
-        LlaveFlotante premio = new LlaveFlotante(LaberintoMod.LLAVE_FLOTANTE.get(), lab.level);
+        LlaveFlotante premio = new LlaveFlotante(LaberintoMod.LLAVE_FLOTANTE, lab.level);
         premio.setColor(color);
         premio.premiar(p);
         agregar(premio);
@@ -632,32 +646,24 @@ public class Juego {
     }
 
     // ---------- interacciones ----------
-    @SubscribeEvent
-    public void bloque(PlayerInteractEvent.RightClickBlock e) {
-        if (!activo || !(e.getEntity() instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return;
-        BlockPos pos = e.getPos();
-        if (Agarre.agarrado(p.getUUID())) {
-            e.setCanceled(true);
-            return;
-        }
+    private InteractionResult bloque(Player jugador, Level mundo, InteractionHand mano, BlockHitResult golpe) {
+        if (!activo || !(jugador instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return InteractionResult.PASS;
+        BlockPos pos = golpe.getBlockPos();
+        if (Agarre.agarrado(p.getUUID())) return InteractionResult.FAIL;
         int pedestal = Arrays.asList(lab.pedestal).indexOf(pos);
         boolean falsa = lab.puertasFalsas.contains(pos);
         boolean secreto = lab.secretos.contains(pos);
         if (pos.equals(lab.candado)) {
-            e.setCanceled(true);
-            e.setCancellationResult(InteractionResult.SUCCESS);
-            if (e.getHand() == InteractionHand.MAIN_HAND) liberar(p);
-            return;
+            if (mano == InteractionHand.MAIN_HAND) liberar(p);
+            return InteractionResult.SUCCESS;
         }
-        if (pedestal < 0 && !falsa && !secreto) return;
-        e.setCanceled(true);
-        e.setCancellationResult(InteractionResult.SUCCESS);
-        if (e.getHand() != InteractionHand.MAIN_HAND) return;
+        if (pedestal < 0 && !falsa && !secreto) return InteractionResult.PASS;
+        if (mano != InteractionHand.MAIN_HAND) return InteractionResult.SUCCESS;
 
         if (pedestal >= 0) {
             if (p.getInventory().countItem(orden.get(pedestal)) > 0) {
                 msg(p, "Ya tienes esta llave.");
-                return;
+                return InteractionResult.SUCCESS;
             }
             preguntar(p, pedestal);
         } else if (falsa) {
@@ -678,15 +684,14 @@ public class Juego {
             cerrarEn = ticks + 100;
             sonido(pos, SoundEvents.PISTON_CONTRACT);
         }
+        return InteractionResult.SUCCESS;
     }
 
-    @SubscribeEvent
-    public void npc(PlayerInteractEvent.EntityInteract e) {
-        if (!(e.getTarget() instanceof Prisionero) || !(e.getEntity() instanceof ServerPlayer p)) return;
-        e.setCanceled(true);
-        e.setCancellationResult(InteractionResult.SUCCESS);
-        if (e.getHand() != InteractionHand.MAIN_HAND || !activo || !jugadores.contains(p.getUUID())) return;
-        liberar(p);
+    /** El cliente manda dos paquetes por clic; solo se actua con el segundo para no repetir mensajes. */
+    private InteractionResult npc(Player jugador, InteractionHand mano, Entity objetivo, boolean actuar) {
+        if (!(objetivo instanceof Prisionero) || !(jugador instanceof ServerPlayer p)) return InteractionResult.PASS;
+        if (actuar && mano == InteractionHand.MAIN_HAND && activo && jugadores.contains(p.getUUID())) liberar(p);
+        return InteractionResult.SUCCESS;
     }
 
     private static void liberar(ServerPlayer p) {
@@ -703,7 +708,7 @@ public class Juego {
         libres.add(p.getUUID());
         prisionero.swing(InteractionHand.MAIN_HAND);
         // un prisionero guia salta desde la jaula hasta la chimenea
-        Prisionero guia = new Prisionero(LaberintoMod.PRISIONERO.get(), lab.level);
+        Prisionero guia = new Prisionero(LaberintoMod.PRISIONERO, lab.level);
         guia.saltar(Vec3.atBottomCenterOf(frenteJaula()), Vec3.atBottomCenterOf(lab.chimenea));
         guia.setCustomName(Component.literal("§a¡Sígueme!"));
         guia.setCustomNameVisible(true);
@@ -724,10 +729,9 @@ public class Juego {
     }
 
     // ---------- trampas, chimenea y efectos ----------
-    @SubscribeEvent
-    public void tick(TickEvent.ServerTickEvent.Post e) {
+    private void tick(MinecraftServer server) {
         ticks++;
-        if (activo) Agarre.tick(e.getServer());
+        if (activo) Agarre.tick(server);
         if (fiesta > 0 && lab != null && --fiesta % 8 == 0) cohete();
         if (!abiertos.isEmpty() && ticks >= cerrarEn) cerrarSecretos();
         if (!activo) return;
@@ -847,8 +851,7 @@ public class Juego {
         abiertos.clear();
     }
 
-    @SubscribeEvent
-    public void apagar(ServerStoppingEvent e) {
+    private void apagar() {
         terminar();
         fiesta = 0;
         lab = null;
