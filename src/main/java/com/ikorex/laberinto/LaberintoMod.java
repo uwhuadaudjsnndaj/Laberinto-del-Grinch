@@ -1,5 +1,7 @@
 package com.ikorex.laberinto;
 
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.Item;
@@ -21,6 +23,11 @@ public class LaberintoMod {
 
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     private static final DeferredRegister<EntityType<?>> ENTIDADES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
+
+    private static final DeferredRegister<SoundEvent> SONIDOS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ID);
+
+    public static final RegistryObject<SoundEvent> SONIDO_MANO = SONIDOS.register("mano",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(ID, "mano")));
 
     public static final RegistryObject<Item> LLAVE_ROJA = llave("llave_roja");
     public static final RegistryObject<Item> LLAVE_VERDE = llave("llave_verde");
@@ -54,6 +61,10 @@ public class LaberintoMod {
             () -> EntityType.Builder.<LlaveFlotante>of(LlaveFlotante::new, MobCategory.MISC).sized(0.5F, 0.8F)
                     .clientTrackingRange(8).updateInterval(1).build("llave_flotante"));
 
+    public static final RegistryObject<EntityType<ManoSombra>> MANO = ENTIDADES.register("mano",
+            () -> EntityType.Builder.<ManoSombra>of(ManoSombra::new, MobCategory.MISC).sized(1.2F, 2.4F)
+                    .clientTrackingRange(8).updateInterval(1).build("mano"));
+
     public static final RegistryObject<Block> TRONO = bloque("trono", 6);
 
     public static final RegistryObject<Block> CANDADO = bloque("candado", 8);
@@ -76,6 +87,7 @@ public class LaberintoMod {
         BLOQUES.register(bus);
         ITEMS.register(bus);
         ENTIDADES.register(bus);
+        SONIDOS.register(bus);
         bus.addListener((EntityAttributeCreationEvent e) -> {
             e.put(DUENDE.get(), Duende.atributos().build());
             e.put(MUNECO.get(), Duende.atributos().add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, 0.2).build());

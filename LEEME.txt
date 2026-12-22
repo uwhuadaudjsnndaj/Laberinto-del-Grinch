@@ -8,11 +8,24 @@ Sin PC potente: sube la carpeta a GitHub y la pestaña Actions compila el .jar.
 
 INSTALAR: pon el .jar en la carpeta mods del SERVIDOR y de CADA jugador (Forge 52).
 
-USO (operador):
-  /laberinto generar     construye 61x61 bloques a tu lado (hazlo en un mundo plano o zona vacía)
-  /laberinto iniciar     mete a los jugadores (no creativo/espectador); 30 cupos
-  /laberinto iniciar 15  otra cantidad de cupos
-  /laberinto detener
+USO (operador) - VERSION 8, el mapa ya está construido (el mod no pone ni quita el mapa):
+  1. Ponte en el centro del mapa y usa:  /laberinto detectar        (radio 64)
+     Si el mapa es más grande:           /laberinto detectar 100
+  2. Si dice que falta algo, márcalo (para bloques: míralo; para lugares: párate encima):
+     /laberinto marcar pedestal1 | pedestal2 | pedestal3 | candado
+     /laberinto marcar prisionero | chimenea | inicio | duende | muneco
+     /laberinto marcar trampa | puertafalsa | secreto
+     /laberinto borrar <nombre>
+  3. /laberinto mapa        revisa que todo esté listo
+     /laberinto iniciar     (30 cupos)   /laberinto iniciar 15
+     /laberinto detener
+  Opciones:
+     /laberinto mobs 3 2                 3 duendes y 2 muñecos
+     /laberinto atrapado reaparecer      el duende te lleva a otro punto (por defecto)
+     /laberinto atrapado eliminar        el duende te elimina
+  Se guarda en la carpeta del mundo: no hay que repetirlo al reiniciar.
+  OJO: detectar toma TODAS las puertas de abeto del área como puertas falsas.
+  Los muros secretos son los bloques "muro_secreto" del mod.
 
 JUGAR:
   Clic derecho en el pedestal de la llave -> acertijo en pantalla
@@ -34,3 +47,7 @@ VERSION 4: prisionero con modelo propio, Muñeco Gruñón (congela) y bloques pr
 VERSION 5: mobs rehechos con más detalle y animaciones; tronos con llave flotante.
 
 VERSION 7: tutorial, acertijos en pantalla, HUD con flecha, decoración 3D, jaula y prisionero guía.
+
+VERSION 8: sin generador (usa tu mapa). Mano que sale del suelo y arrastra al jugador,
+duendes que patrullan todo el mapa, muñecos que solo avanzan si no los miras,
+texturas sombreadas y barra con jugadores restantes.

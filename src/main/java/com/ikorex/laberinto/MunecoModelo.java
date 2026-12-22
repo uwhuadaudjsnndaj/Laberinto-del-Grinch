@@ -95,7 +95,14 @@ public class MunecoModelo extends HierarchicalModel<Muneco> {
         base.yRot = Mth.sin(paso * 0.3F) * fuerza * 0.3F;
         cola_bufanda.xRot = -0.1F - fuerza * 0.8F + Mth.sin(edad * 0.3F) * 0.15F;
         copa.zRot = Mth.sin(edad * 0.12F) * 0.06F;
-        if (e.isAggressive()) {
+        if (e.mirado()) {
+            // estatua: queda quieto con los brazos a medio levantar
+            cola_bufanda.xRot = -0.1F;
+            copa.zRot = 0F;
+            brazo_der.zRot = 0.35F;
+            brazo_izq.zRot = -0.35F;
+            cabeza.zRot = 0.25F;
+        } else if (e.isAggressive()) {
             brazo_der.zRot = 0.7F + Mth.sin(edad * 0.8F) * 0.4F;
             brazo_izq.zRot = -brazo_der.zRot;
             brazo_der.yRot = 0.9F;

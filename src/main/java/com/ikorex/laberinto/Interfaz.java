@@ -145,7 +145,7 @@ public class Interfaz {
         private static final String[][] PAGINAS = {
                 {"Bienvenido", "Estás atrapado en el Laberinto del Gruñón. Sigue la flecha de arriba a la izquierda."},
                 {"Las 3 llaves", "Busca los altares. Haz clic derecho en el pedestal y resuelve el acertijo."},
-                {"Peligros", "Los duendes te cambian de lugar y los muñecos te congelan. Cuidado con el hielo agrietado y las puertas falsas."},
+                {"Peligros", "Si un duende te atrapa, algo te arrastra bajo tierra. Los muñecos avanzan cuando no los miras. Ojo con el hielo."},
                 {"Escapa", "Con las 3 llaves, haz clic en el candado de la jaula. Sigue al prisionero hasta la chimenea."}};
         private int pagina;
         private int reloj;

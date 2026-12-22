@@ -38,6 +38,23 @@ public class Cliente {
         }
     }
 
+    private static final ModelLayerLocation CAPA_MANO = capaDe("mano");
+
+    private static class MunecoRender extends Simple<Muneco, MunecoModelo> {
+        private static final RenderType OJOS = RenderType.eyes(
+                ResourceLocation.fromNamespaceAndPath(LaberintoMod.ID, "textures/entity/muneco_ojos.png"));
+
+        MunecoRender(EntityRendererProvider.Context c) {
+            super(c, new MunecoModelo(c.bakeLayer(CAPA_MUNECO)), "muneco");
+            addLayer(new EyesLayer<Muneco, MunecoModelo>(this) {
+                @Override
+                public RenderType renderType() {
+                    return OJOS;
+                }
+            });
+        }
+    }
+
     private static final ModelLayerLocation CAPA_DUENDE = new ModelLayerLocation(
             ResourceLocation.fromNamespaceAndPath(LaberintoMod.ID, "duende"), "main");
 
@@ -61,6 +78,11 @@ public class Cliente {
         public ResourceLocation getTextureLocation(Duende d) {
             return PIEL;
         }
+
+        @Override
+        protected void scale(Duende d, com.mojang.blaze3d.vertex.PoseStack pila, float parcial) {
+            pila.scale(1.15F, 1.15F, 1.15F);
+        }
     }
 
     @SubscribeEvent
@@ -68,6 +90,7 @@ public class Cliente {
         e.registerLayerDefinition(CAPA_MUNECO, MunecoModelo::capa);
         e.registerLayerDefinition(CAPA_PRISIONERO, PrisioneroModelo::capa);
         e.registerLayerDefinition(CAPA_DUENDE, DuendeModelo::capa);
+        e.registerLayerDefinition(CAPA_MANO, ManoModelo::capa);
     }
 
     @SubscribeEvent
@@ -81,8 +104,9 @@ public class Cliente {
                     }
                 });
         e.registerEntityRenderer(LaberintoMod.LLAVE_FLOTANTE.get(), LlaveRender::new);
-        e.registerEntityRenderer(LaberintoMod.MUNECO.get(),
-                c -> new Simple<>(c, new MunecoModelo(c.bakeLayer(CAPA_MUNECO)), "muneco"));
+        e.registerEntityRenderer(LaberintoMod.MUNECO.get(), MunecoRender::new);
+        e.registerEntityRenderer(LaberintoMod.MANO.get(),
+                c -> new ManoRender(c, new ManoModelo(c.bakeLayer(CAPA_MANO))));
     }
 
     @SubscribeEvent

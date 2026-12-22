@@ -1,0 +1,145 @@
+package com.ikorex.laberinto;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.*;
+
+/** Secuencia en el servidor mientras la mano arrastra a alguien. */
+final class Agarre {
+    private static final class Dato {
+        ManoSombra mano;
+        Vec3 pos;
+        float yaw;
+        int t;
+        boolean eliminar;
+    }
+
+    private static final Map<UUID, Dato> activos = new HashMap<>();
+
+    static boolean agarrado(UUID id) {
+        return activos.containsKey(id);
+    }
+
+    static void iniciar(ServerPlayer p, boolean eliminar) {
+        Dato ya = activos.get(p.getUUID());
+        if (ya != null) {
+            ya.eliminar |= eliminar;
+            return;
+        }
+        ServerLevel level = p.serverLevel();
+        p.closeContainer();
+        p.stopRiding();
+        Dato d = new Dato();
+        d.eliminar = eliminar;
+        d.yaw = p.getYRot();
+        // si estaba saltando o cayendo, se le baja al suelo
+        Vec3 pos = p.position();
+        BlockPos b = p.blockPosition();
+        for (int i = 0; i < 6 && !p.onGround(); i++) {
+            BlockPos abajo = b.below(i + 1);
+            if (!level.getBlockState(abajo).getCollisionShape(level, abajo).isEmpty()) {
+                pos = new Vec3(pos.x, abajo.getY() + 1, pos.z);
+                break;
+            }
+        }
+        d.pos = pos;
+        d.mano = new ManoSombra(LaberintoMod.MANO.get(), level);
+        d.mano.moveTo(pos.x, pos.y, pos.z, d.yaw, 0);
+        d.mano.setVictima(p.getId());
+        level.addFreshEntity(d.mano);
+        activos.put(p.getUUID(), d);
+        // una sola pista de suspenso, sincronizada con la animacion
+        SoundEvent pista = LaberintoMod.SONIDO_MANO.get();
+        p.playNotifySound(pista, SoundSource.HOSTILE, 1F, 1F);
+        level.playSound(p, pos.x, pos.y, pos.z, pista, SoundSource.HOSTILE, 1F, 1F);
+        p.connection.teleport(pos.x, pos.y, pos.z, d.yaw, -25F);
+    }
+
+    static void tick(MinecraftServer server) {
+        for (UUID id : List.copyOf(activos.keySet())) {
+            Dato d = activos.get(id);
+            if (d == null) continue;
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p == null || d.mano.isRemoved()) {
+                cancelar(id);
+                if (p != null) Juego.tragado(p, d.eliminar, d.pos);
+                continue;
+            }
+            ServerLevel level = (ServerLevel) d.mano.level();
+            d.t++;
+            p.connection.teleport(d.pos.x, d.pos.y, d.pos.z, d.yaw, -25F);
+            p.setDeltaMovement(Vec3.ZERO);
+            p.fallDistance = 0;
+            efectos(level, p, d);
+            if (d.t >= ManoSombra.DURACION) {
+                cancelar(id);
+                Juego.tragado(p, d.eliminar, d.pos);
+            }
+        }
+    }
+
+    /** Sonidos y particulas de cada momento de la animacion. */
+    private static void efectos(ServerLevel level, ServerPlayer p, Dato d) {
+        double x = d.pos.x, y = d.pos.y, z = d.pos.z;
+        if (d.t < ManoSombra.AVISO) {
+            // aviso: el suelo se oscurece y algo late debajo
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL, x, y + 0.1, z, 8, 0.6, 0.02, 0.6, 0.02);
+            return;
+        }
+        if (d.t == ManoSombra.AVISO) escombros(level, d, 70, 0.35);
+        // mientras trepa, el suelo se va rompiendo
+        if (d.t < ManoSombra.FUERA && d.t % 7 == 0) escombros(level, d, 25, 0.2);
+        if (d.t == ManoSombra.CERRADA) {
+            level.sendParticles(ParticleTypes.SCULK_SOUL, x, y + 1, z, 12, 0.3, 0.4, 0.3, 0.05);
+            level.sendParticles(ParticleTypes.SQUID_INK, x, y + 1, z, 25, 0.2, 0.3, 0.2, 0.15);
+        }
+        // nieve arrancada en cada tiron hacia abajo
+        int porTiron = (ManoSombra.TRAGADO - ManoSombra.TIRON) / 3;
+        if (d.t >= ManoSombra.TIRON && d.t < ManoSombra.TRAGADO && (d.t - ManoSombra.TIRON) % porTiron == 0)
+            escombros(level, d, 45, 0.25);
+        if (d.t == ManoSombra.TIRON + porTiron)
+            p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 60, 0, false, false));
+        if (d.t == ManoSombra.TRAGADO) {
+            escombros(level, d, 90, 0.3);
+            level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y + 0.2, z, 30, 0.5, 0.1, 0.5, 0.06);
+        }
+        if (d.t % 2 == 0) {
+            escombros(level, d, 6, 0.1);
+            level.sendParticles(ParticleTypes.SOUL, x, y + 0.2, z, 1, 0.7, 0.1, 0.7, 0.03);
+        }
+    }
+
+    private static void escombros(ServerLevel level, Dato d, int cantidad, double velocidad) {
+        BlockState suelo = level.getBlockState(BlockPos.containing(d.pos.x, d.pos.y - 0.1, d.pos.z));
+        if (suelo.isAir()) suelo = Blocks.SNOW_BLOCK.defaultBlockState();
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, suelo),
+                d.pos.x, d.pos.y + 0.1, d.pos.z, cantidad, 0.55, 0.08, 0.55, velocidad);
+    }
+
+    static void cancelar(UUID id) {
+        Dato d = activos.remove(id);
+        if (d != null) d.mano.discard();
+    }
+
+    static boolean eliminaba(UUID id) {
+        Dato d = activos.get(id);
+        return d != null && d.eliminar;
+    }
+
+    static void limpiar() {
+        activos.values().forEach(d -> d.mano.discard());
+        activos.clear();
+    }
+}

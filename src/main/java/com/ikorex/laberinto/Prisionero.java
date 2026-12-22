@@ -51,7 +51,7 @@ public class Prisionero extends PathfinderMob {
 
     @Override
     public boolean shouldBeSaved() {
-        return desde == null;
+        return false;
     }
 
     public static AttributeSupplier.Builder atributos() {

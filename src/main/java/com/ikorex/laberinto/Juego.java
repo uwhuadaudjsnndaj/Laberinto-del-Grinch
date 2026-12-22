@@ -39,6 +39,13 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.util.*;
@@ -66,7 +73,10 @@ public class Juego {
     private static final Map<UUID, Integer> bloqueo = new HashMap<>();
     private static int fiesta;
 
-    private static Laberinto lab;
+    private static Mapa lab;
+    private static int eliminados;
+    private static final Map<UUID, Integer> gracia = new HashMap<>();
+    private static final List<long[]> forzados = new ArrayList<>();
     private static boolean activo;
     private static int cupos = 30;
     private static int ticks;
@@ -90,7 +100,8 @@ public class Juego {
     }
 
     private static void actualizarBarra() {
-        barra.setName(Component.literal("§c❄ Escaparon " + clasificados.size() + "/" + cupos + " §a❄"));
+        barra.setName(Component.literal("§c❄ §fEscaparon §a" + clasificados.size() + "/" + cupos
+                + " §7| §fEn juego §e" + jugadores.size() + " §7| §fAtrapados §c" + eliminados + " §c❄"));
         barra.setProgress(Math.min(1F, (float) clasificados.size() / cupos));
     }
 
@@ -106,21 +117,53 @@ public class Juego {
         }
     }
 
-    private static void soltarDuendes() {
-        for (int d = 0; d < 2; d++) {
-            Duende du = new Duende(LaberintoMod.DUENDE.get(), lab.level);
-            BlockPos p = lab.inicios.get(lab.inicios.size() - 1 - d);
-            du.moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, 0, 0);
-            du.setCustomName(Component.literal("§2Duende Gruñón"));
-            agregar(du);
-            particulas(ParticleTypes.LARGE_SMOKE, p, 60);
+    /** Punto de inicio lo mas lejos posible de los jugadores. */
+    private static BlockPos puntoLejano(Set<BlockPos> usados) {
+        BlockPos mejor = null;
+        double nota = -1;
+        for (BlockPos b : lab.inicios) {
+            if (usados.contains(b)) continue;
+            double d = Double.MAX_VALUE;
+            for (ServerPlayer p : lab.level.players())
+                if (jugadores.contains(p.getUUID())) d = Math.min(d, p.distanceToSqr(Vec3.atBottomCenterOf(b)));
+            for (BlockPos u : usados) d = Math.min(d, u.distSqr(b));
+            if (d > nota) {
+                nota = d;
+                mejor = b;
+            }
         }
-        for (int d = 2; d < 4; d++) {
-            Muneco mu = new Muneco(LaberintoMod.MUNECO.get(), lab.level);
-            BlockPos p = lab.inicios.get(lab.inicios.size() - 1 - d);
-            mu.moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, 0, 0);
-            mu.setCustomName(Component.literal("§bMuñeco Gruñón"));
-            agregar(mu);
+        return mejor != null ? mejor : lab.inicios.get(0);
+    }
+
+    static BlockPos puntoPatrulla(Duende d) {
+        if (!activo || lab.inicios.isEmpty()) return null;
+        BlockPos p = null;
+        for (int i = 0; i < 8; i++) {
+            p = lab.inicios.get(d.getRandom().nextInt(lab.inicios.size()));
+            double dist = d.distanceToSqr(Vec3.atBottomCenterOf(p));
+            if (dist > 64 && dist < 784) break;
+        }
+        return p;
+    }
+
+    private static void soltar(Duende d, BlockPos p, String nombre) {
+        d.moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, 0, 0);
+        d.setCustomName(Component.literal(nombre));
+        agregar(d);
+        particulas(ParticleTypes.LARGE_SMOKE, p, 60);
+    }
+
+    private static void soltarDuendes() {
+        Set<BlockPos> usados = new HashSet<>();
+        for (int i = 0; i < lab.duendes; i++) {
+            BlockPos p = i < lab.duendesEn.size() ? lab.duendesEn.get(i) : puntoLejano(usados);
+            usados.add(p);
+            soltar(new Duende(LaberintoMod.DUENDE.get(), lab.level), p, "§2Duende Gruñón");
+        }
+        for (int i = 0; i < lab.munecos; i++) {
+            BlockPos p = i < lab.munecosEn.size() ? lab.munecosEn.get(i) : puntoLejano(usados);
+            usados.add(p);
+            soltar(new Muneco(LaberintoMod.MUNECO.get(), lab.level), p, "§bMuñeco Gruñón");
         }
     }
 
@@ -145,10 +188,37 @@ public class Juego {
     }
 
     // ---------- comandos ----------
+    private static final List<String> PUNTOS = List.of("pedestal1", "pedestal2", "pedestal3", "prisionero",
+            "candado", "chimenea", "inicio", "duende", "muneco", "trampa", "puertafalsa", "secreto");
+
     @SubscribeEvent
     public void comandos(RegisterCommandsEvent e) {
+        var marcar = Commands.literal("marcar").requires(s -> s.hasPermission(2));
+        var borrar = Commands.literal("borrar").requires(s -> s.hasPermission(2));
+        for (String punto : PUNTOS) {
+            marcar.then(Commands.literal(punto).executes(c -> marcar(c.getSource(), punto)));
+            borrar.then(Commands.literal(punto).executes(c -> borrar(c.getSource(), punto)));
+        }
         e.getDispatcher().register(Commands.literal("laberinto")
-                .then(Commands.literal("generar").requires(s -> s.hasPermission(2)).executes(c -> generar(c.getSource())))
+                .then(Commands.literal("detectar").requires(s -> s.hasPermission(2))
+                        .executes(c -> detectar(c.getSource(), 64))
+                        .then(Commands.argument("radio", IntegerArgumentType.integer(10, 150))
+                                .executes(c -> detectar(c.getSource(), IntegerArgumentType.getInteger(c, "radio")))))
+                .then(marcar)
+                .then(borrar)
+                .then(Commands.literal("mapa").requires(s -> s.hasPermission(2)).executes(c -> revisar(c.getSource())))
+                .then(Commands.literal("mobs").requires(s -> s.hasPermission(2))
+                        .then(Commands.argument("duendes", IntegerArgumentType.integer(0, 12))
+                                .then(Commands.argument("munecos", IntegerArgumentType.integer(0, 12))
+                                        .executes(c -> {
+                                            Mapa m = mapa(c.getSource());
+                                            m.duendes = IntegerArgumentType.getInteger(c, "duendes");
+                                            m.munecos = IntegerArgumentType.getInteger(c, "munecos");
+                                            return guardar(c.getSource(), m, "Duendes: " + m.duendes + ", muñecos: " + m.munecos);
+                                        }))))
+                .then(Commands.literal("atrapado").requires(s -> s.hasPermission(2))
+                        .then(Commands.literal("reaparecer").executes(c -> modo(c.getSource(), false)))
+                        .then(Commands.literal("eliminar").executes(c -> modo(c.getSource(), true))))
                 .then(Commands.literal("iniciar").requires(s -> s.hasPermission(2))
                         .executes(c -> iniciar(c.getSource(), 30))
                         .then(Commands.argument("cupos", IntegerArgumentType.integer(1, 200))
@@ -163,30 +233,131 @@ public class Juego {
                                 IntegerArgumentType.getInteger(c, "opcion"))))));
     }
 
-    private static int generar(CommandSourceStack s) {
-        terminar();
-        ServerLevel level = s.getLevel();
-        BlockPos origen = BlockPos.containing(s.getPosition()).offset(5, 0, 5);
-        lab = new Laberinto(level, origen);
-        lab.construir();
-        s.sendSuccess(() -> Component.literal("Laberinto generado. Usa /laberinto iniciar"), true);
+    private static Mapa mapa(CommandSourceStack s) {
+        if (lab == null) lab = Mapa.cargar(s.getLevel());
+        return lab;
+    }
+
+    private static int guardar(CommandSourceStack s, Mapa m, String texto) {
+        if (!m.guardar()) {
+            s.sendFailure(Component.literal("No se pudo guardar el mapa en la carpeta del mundo."));
+            return 0;
+        }
+        s.sendSuccess(() -> Component.literal(texto), true);
         return 1;
     }
 
-    private static int iniciar(CommandSourceStack s, int n) {
-        if (lab == null) {
-            s.sendFailure(Component.literal("Primero usa /laberinto generar"));
+    private static int modo(CommandSourceStack s, boolean elimina) {
+        Mapa m = mapa(s);
+        m.atraparElimina = elimina;
+        return guardar(s, m, elimina ? "Si un duende te atrapa, quedas ELIMINADO."
+                : "Si un duende te atrapa, reapareces en otro punto.");
+    }
+
+    private static int detectar(CommandSourceStack s, int radio) {
+        terminar();
+        Mapa m = mapa(s);
+        m.level = s.getLevel();
+        m.detectar(BlockPos.containing(s.getPosition()), radio);
+        guardar(s, m, "§aDetectado: " + Arrays.stream(m.pedestal).filter(Objects::nonNull).count() + "/3 pedestales, "
+                + m.inicios.size() + " puntos de inicio, " + m.trampas.size() + " trampas, "
+                + m.secretos.size() + " bloques secretos, " + m.puertasFalsas.size() + " bloques de puerta falsa.");
+        return revisar(s);
+    }
+
+    private static int revisar(CommandSourceStack s) {
+        Mapa m = mapa(s);
+        List<String> f = m.faltan();
+        if (f.isEmpty()) {
+            List<BlockPos> claves = new ArrayList<>(Arrays.asList(m.pedestal));
+            claves.addAll(List.of(m.prision, m.candado, m.chimenea));
+            for (BlockPos b : claves)
+                m.level.sendParticles(ParticleTypes.END_ROD, b.getX() + 0.5, b.getY() + 2, b.getZ() + 0.5, 60, 0.1, 1.5, 0.1, 0);
+            s.sendSuccess(() -> Component.literal("§aMapa listo. Usa /laberinto iniciar"), false);
+            return 1;
+        }
+        s.sendFailure(Component.literal("Falta marcar: " + String.join(", ", f) + " (/laberinto marcar <nombre>)"));
+        return 0;
+    }
+
+    private static int marcar(CommandSourceStack s, String punto) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer p = s.getPlayerOrException();
+        Mapa m = mapa(s);
+        m.level = s.getLevel();
+        BlockPos pies = p.blockPosition();
+        BlockPos mira = p.pick(8, 0, false) instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK
+                ? h.getBlockPos() : null;
+        boolean deBloque = punto.startsWith("pedestal") || punto.equals("candado") || punto.equals("trampa")
+                || punto.equals("puertafalsa") || punto.equals("secreto");
+        if (deBloque && mira == null) {
+            s.sendFailure(Component.literal("Mira el bloque (a menos de 8 bloques) y repite el comando."));
             return 0;
         }
+        switch (punto) {
+            case "pedestal1" -> m.pedestal[0] = mira;
+            case "pedestal2" -> m.pedestal[1] = mira;
+            case "pedestal3" -> m.pedestal[2] = mira;
+            case "candado" -> m.candado = mira;
+            case "prisionero" -> m.prision = pies;
+            case "chimenea" -> m.chimenea = pies;
+            case "inicio" -> m.inicios.add(pies);
+            case "duende" -> m.duendesEn.add(pies);
+            case "muneco" -> m.munecosEn.add(pies);
+            case "trampa" -> m.trampas.add(mira.above());
+            case "secreto" -> m.secretos.add(mira);
+            default -> {
+                m.puertasFalsas.add(mira);
+                if (m.level.getBlockState(mira).getBlock() instanceof DoorBlock) {
+                    m.puertasFalsas.add(m.level.getBlockState(mira).getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER
+                            ? mira.above() : mira.below());
+                }
+            }
+        }
+        return guardar(s, m, "§aMarcado: " + punto);
+    }
+
+    private static int borrar(CommandSourceStack s, String punto) {
+        Mapa m = mapa(s);
+        switch (punto) {
+            case "pedestal1" -> m.pedestal[0] = null;
+            case "pedestal2" -> m.pedestal[1] = null;
+            case "pedestal3" -> m.pedestal[2] = null;
+            case "candado" -> m.candado = null;
+            case "prisionero" -> m.prision = null;
+            case "chimenea" -> m.chimenea = null;
+            case "inicio" -> m.inicios.clear();
+            case "duende" -> m.duendesEn.clear();
+            case "muneco" -> m.munecosEn.clear();
+            case "trampa" -> m.trampas.clear();
+            case "secreto" -> m.secretos.clear();
+            default -> m.puertasFalsas.clear();
+        }
+        return guardar(s, m, "Borrado: " + punto);
+    }
+
+    private static int iniciar(CommandSourceStack s, int n) {
         terminar();
+        Mapa m = mapa(s);
+        if (!m.faltan().isEmpty()) {
+            s.sendFailure(Component.literal("Usa primero /laberinto detectar (dentro del mapa)."));
+            return revisar(s);
+        }
+        List<ServerPlayer> lista = m.level.getServer().getPlayerList().getPlayers().stream()
+                .filter(p -> !p.isCreative() && !p.isSpectator()).toList();
+        if (lista.isEmpty()) {
+            s.sendFailure(Component.literal("No hay jugadores en supervivencia o aventura."));
+            return 0;
+        }
         activo = true;
         cupos = n;
         orden.addAll(llaves());
         Collections.shuffle(orden);
+        Collections.shuffle(lab.inicios);
+        forzarChunks();
 
         // llave grande flotando sobre cada trono
         for (int i = 0; i < 3; i++) {
-            BlockPos p = lab.pedestales.get(i);
+            BlockPos p = lab.pedestal[i];
             LlaveFlotante f = new LlaveFlotante(LaberintoMod.LLAVE_FLOTANTE.get(), lab.level);
             f.moveTo(p.getX() + 0.5, p.getY() + 1.1, p.getZ() + 0.5, 0, 0);
             f.setColor(llaves().indexOf(orden.get(i)));
@@ -195,18 +366,17 @@ public class Juego {
 
         Prisionero pr = new Prisionero(LaberintoMod.PRISIONERO.get(), lab.level);
         pr.moveTo(lab.prision.getX() + 0.5, lab.prision.getY(), lab.prision.getZ() + 0.5, 0, 0);
-        pr.setCustomName(Component.literal("Prisionero Navideño"));
+        pr.setCustomName(Component.literal("§6Prisionero Navideño"));
         pr.setCustomNameVisible(true);
         agregar(pr);
         prisionero = pr;
 
-        List<ServerPlayer> lista = lab.level.getServer().getPlayerList().getPlayers().stream()
-                .filter(p -> !p.isCreative() && !p.isSpectator()).toList();
         int i = 0;
         for (ServerPlayer p : lista) {
             jugadores.add(p.getUUID());
             quitarLlaves(p);
             p.setGameMode(GameType.ADVENTURE);
+            p.setHealth(p.getMaxHealth());
             aparecer(p, lab.inicios.get(i++ % lab.inicios.size()));
             msg(p, "§a¡Busca las 3 llaves, libera al prisionero y escapa por la chimenea!");
         }
@@ -220,6 +390,17 @@ public class Juego {
         });
         s.sendSuccess(() -> Component.literal("Evento iniciado con " + lista.size() + " jugadores, " + n + " cupos."), true);
         return 1;
+    }
+
+    /** Mantiene cargado el mapa para que no desaparezcan los personajes. */
+    private static void forzarChunks() {
+        List<BlockPos> todo = new ArrayList<>(lab.inicios);
+        todo.addAll(Arrays.asList(lab.pedestal));
+        todo.addAll(List.of(lab.prision, lab.chimenea));
+        for (BlockPos b : todo) {
+            int x = b.getX() >> 4, z = b.getZ() >> 4;
+            if (lab.level.setChunkForced(x, z, true)) forzados.add(new long[]{x, z});
+        }
     }
 
     private static void agregar(Entity en) {
@@ -241,6 +422,11 @@ public class Juego {
         jugadores.clear();
         libres.clear();
         clasificados.clear();
+        Agarre.limpiar();
+        gracia.clear();
+        eliminados = 0;
+        if (lab != null) forzados.forEach(c -> lab.level.setChunkForced((int) c[0], (int) c[1], false));
+        forzados.clear();
         pendiente.clear();
         espera.clear();
         orden.clear();
@@ -255,8 +441,14 @@ public class Juego {
                 p.inventoryMenu.getCraftSlots());
     }
 
+    static boolean cazable(ServerPlayer p) {
+        return activo && cuenta == 0 && p.isAlive() && !p.isSpectator() && !p.isCreative()
+                && jugadores.contains(p.getUUID()) && !Agarre.agarrado(p.getUUID())
+                && ticks >= gracia.getOrDefault(p.getUUID(), 0);
+    }
+
     static void congelado(ServerPlayer p) {
-        if (!activo || !jugadores.contains(p.getUUID())) return;
+        if (!cazable(p)) return;
         p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 4));
         sonido(p.blockPosition(), SoundEvents.GLASS_BREAK);
         particulas(ParticleTypes.SNOWFLAKE, p.blockPosition(), 50);
@@ -264,11 +456,79 @@ public class Juego {
     }
 
     static void atrapado(ServerPlayer p) {
-        if (!activo || !jugadores.contains(p.getUUID())) return;
+        if (!cazable(p)) return;
         sonido(p.blockPosition(), SoundEvents.WITCH_CELEBRATE);
-        aparecer(p, lab.inicios.get(p.getRandom().nextInt(lab.inicios.size())));
-        p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 40, 0));
-        msg(p, "§c¡El duende te atrapó! Conservas tus llaves.");
+        titulo(p, "§4§l¡TE ATRAPÓ!", "§7Algo sale del suelo...");
+        Agarre.iniciar(p, lab.atraparElimina);
+    }
+
+    /** La mano termino de arrastrar al jugador. */
+    static void tragado(ServerPlayer p, boolean eliminar, Vec3 donde) {
+        if (!activo || !jugadores.contains(p.getUUID())) return;
+        p.removeEffect(MobEffects.DARKNESS);
+        if (!eliminar) {
+            gracia.put(p.getUUID(), ticks + 100);
+            aparecer(p, lab.inicios.get(p.getRandom().nextInt(lab.inicios.size())));
+            p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 30, 0));
+            titulo(p, "§eDespiertas en otro lugar", "§fConservas tus llaves");
+            return;
+        }
+        eliminar(p);
+        p.teleportTo(lab.level, donde.x, donde.y + 2, donde.z, p.getYRot(), 30);
+        titulo(p, "§4§lELIMINADO", "§7La oscuridad te tragó");
+        anunciar("§8☠ §c" + p.getGameProfile().getName() + " §7fue arrastrado bajo la nieve");
+        revisarFinal();
+    }
+
+    private static void eliminar(ServerPlayer p) {
+        jugadores.remove(p.getUUID());
+        libres.remove(p.getUUID());
+        pendiente.remove(p.getUUID());
+        eliminados++;
+        quitarLlaves(p);
+        p.setGameMode(GameType.SPECTATOR);
+        actualizarBarra();
+    }
+
+    private static void revisarFinal() {
+        if (activo && jugadores.isEmpty()) granFinal();
+    }
+
+    /** Morir en el evento no muestra la pantalla de muerte: sale la mano. */
+    @SubscribeEvent
+    public void muerte(LivingDeathEvent e) {
+        if (!activo || !(e.getEntity() instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return;
+        e.setCanceled(true);
+        p.setHealth(p.getMaxHealth());
+        p.clearFire();
+        if (!Agarre.agarrado(p.getUUID())) titulo(p, "§4§lHAS MUERTO", "§7Algo sale del suelo...");
+        // si cayo al vacio no hay suelo del que salga la mano
+        if (p.getY() < lab.chimenea.getY() - 12) aparecer(p, lab.inicios.get(0));
+        Agarre.iniciar(p, true);
+    }
+
+    @SubscribeEvent
+    public void golpe(LivingAttackEvent e) {
+        if (!activo || !(e.getEntity() instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return;
+        // sin PvP, y nada te dania mientras la mano te arrastra
+        if (e.getSource().getEntity() instanceof ServerPlayer || Agarre.agarrado(p.getUUID())) e.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void salida(PlayerEvent.PlayerLoggedOutEvent e) {
+        if (!activo || !(e.getEntity() instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return;
+        boolean muerto = Agarre.eliminaba(p.getUUID());
+        Agarre.cancelar(p.getUUID());
+        barra.removePlayer(p);
+        if (muerto) {
+            eliminar(p);
+            revisarFinal();
+        }
+    }
+
+    @SubscribeEvent
+    public void entrada(PlayerEvent.PlayerLoggedInEvent e) {
+        if (activo && e.getEntity() instanceof ServerPlayer p && jugadores.contains(p.getUUID())) barra.addPlayer(p);
     }
 
     private static void preguntar(ServerPlayer p, int pedestal) {
@@ -303,7 +563,7 @@ public class Juego {
             msg(p, "No tienes ningún acertijo pendiente.");
             return 0;
         }
-        if (!p.blockPosition().closerThan(lab.pedestales.get(i), 7)) {
+        if (!p.blockPosition().closerThan(lab.pedestal[i], 7)) {
             msg(p, "§cVuelve junto al pedestal para responder.");
             return 0;
         }
@@ -352,7 +612,7 @@ public class Juego {
         pila.set(DataComponents.FIREWORKS, new Fireworks(1, List.of(explosion)));
         BlockPos c = lab.chimenea;
         lab.level.addFreshEntity(new FireworkRocketEntity(lab.level,
-                c.getX() + r.nextInt(9) - 4, c.getY() + Laberinto.ALTO + 2, c.getZ() + r.nextInt(9) - 4, pila));
+                c.getX() + r.nextInt(9) - 4, c.getY() + 6, c.getZ() + r.nextInt(9) - 4, pila));
     }
 
     private static void granFinal() {
@@ -376,7 +636,11 @@ public class Juego {
     public void bloque(PlayerInteractEvent.RightClickBlock e) {
         if (!activo || !(e.getEntity() instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return;
         BlockPos pos = e.getPos();
-        int pedestal = lab.pedestales.indexOf(pos);
+        if (Agarre.agarrado(p.getUUID())) {
+            e.setCanceled(true);
+            return;
+        }
+        int pedestal = Arrays.asList(lab.pedestal).indexOf(pos);
         boolean falsa = lab.puertasFalsas.contains(pos);
         boolean secreto = lab.secretos.contains(pos);
         if (pos.equals(lab.candado)) {
@@ -402,10 +666,11 @@ public class Juego {
             p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 50, 0));
             msg(p, "§c¡Puerta falsa!");
         } else {
-            // abre solo la seccion tocada (3 de ancho) durante 5 segundos
+            // abre la seccion tocada (hasta 2 bloques alrededor) durante 5 segundos
             for (BlockPos s : lab.secretos) {
-                if (s.getX() == pos.getX() && Math.abs(s.getZ() - pos.getZ()) <= 2) {
-                    abiertos.put(s, LaberintoMod.MURO_SECRETO.get().defaultBlockState());
+                if (Math.abs(s.getX() - pos.getX()) <= 2 && Math.abs(s.getZ() - pos.getZ()) <= 2
+                        && !lab.level.getBlockState(s).isAir()) {
+                    abiertos.put(s, lab.level.getBlockState(s));
                     lab.level.setBlock(s, Blocks.AIR.defaultBlockState(), 3);
                     particulas(ParticleTypes.CLOUD, s, 8);
                 }
@@ -439,7 +704,7 @@ public class Juego {
         prisionero.swing(InteractionHand.MAIN_HAND);
         // un prisionero guia salta desde la jaula hasta la chimenea
         Prisionero guia = new Prisionero(LaberintoMod.PRISIONERO.get(), lab.level);
-        guia.saltar(Vec3.atBottomCenterOf(lab.candado.south().below()), Vec3.atBottomCenterOf(lab.chimenea));
+        guia.saltar(Vec3.atBottomCenterOf(frenteJaula()), Vec3.atBottomCenterOf(lab.chimenea));
         guia.setCustomName(Component.literal("§a¡Sígueme!"));
         guia.setCustomNameVisible(true);
         agregar(guia);
@@ -451,10 +716,18 @@ public class Juego {
         particulas(ParticleTypes.FIREWORK, lab.chimenea, 60);
     }
 
+    /** El bloque libre delante del candado, del lado contrario al prisionero. */
+    private static BlockPos frenteJaula() {
+        int dx = Integer.signum(lab.candado.getX() - lab.prision.getX());
+        int dz = Integer.signum(lab.candado.getZ() - lab.prision.getZ());
+        return new BlockPos(lab.candado.getX() + dx, lab.prision.getY(), lab.candado.getZ() + dz);
+    }
+
     // ---------- trampas, chimenea y efectos ----------
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent.Post e) {
         ticks++;
+        if (activo) Agarre.tick(e.getServer());
         if (fiesta > 0 && lab != null && --fiesta % 8 == 0) cohete();
         if (!abiertos.isEmpty() && ticks >= cerrarEn) cerrarSecretos();
         if (!activo) return;
@@ -470,22 +743,22 @@ public class Juego {
             if (--cuenta == 0) {
                 soltarDuendes();
                 for (ServerPlayer p : lab.level.players())
-                    if (jugadores.contains(p.getUUID())) titulo(p, "§a¡CORRE!", "§cLos duendes están sueltos");
+                    if (jugadores.contains(p.getUUID())) titulo(p, "§a§l¡CORRE!", "§cLos duendes están sueltos");
             }
         }
 
         // espirales en pedestales y chimenea, nieve cayendo y rastro de los duendes
         if (ticks % 2 == 0) {
-            for (int i = 0; i < 3; i++) espiral(ParticleTypes.END_ROD, lab.pedestales.get(i), 0.9, i);
+            for (int i = 0; i < 3; i++) espiral(ParticleTypes.END_ROD, lab.pedestal[i], 0.9, i);
             espiral(ParticleTypes.FLAME, lab.chimenea, 0.6, 0);
             for (Entity en : entidades)
-                if (en instanceof Duende) punto(ParticleTypes.WITCH, en.getX(), en.getY() + 0.1, en.getZ());
+                if (en.getClass() == Duende.class) punto(ParticleTypes.WITCH, en.getX(), en.getY() + 0.1, en.getZ());
         }
         // columna de luz del color de cada llave
         if (ticks % 4 == 0) {
             int[] colores = {0xFF2838, 0x28DC60, 0xFFC828};
             for (int i = 0; i < 3; i++) {
-                BlockPos p = lab.pedestales.get(i);
+                BlockPos p = lab.pedestal[i];
                 int c = colores[llaves().indexOf(orden.get(i))];
                 DustParticleOptions polvo = new DustParticleOptions(
                         new Vector3f((c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F), 1.4F);
@@ -502,7 +775,7 @@ public class Juego {
         if (ticks % 20 == 0) {
             for (ServerPlayer p : lab.level.players()) {
                 if (!jugadores.contains(p.getUUID())) continue;
-                if (entidades.stream().anyMatch(en -> en instanceof Duende && en.distanceToSqr(p) < 100)) {
+                if (entidades.stream().anyMatch(en -> en.getClass() == Duende.class && en.distanceToSqr(p) < 100)) {
                     p.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1F, 1F);
                     p.displayClientMessage(Component.literal("§4⚠ Un duende está cerca ⚠"), true);
                 }
@@ -511,7 +784,7 @@ public class Juego {
         if (ticks % 10 == 0) enviarHud();
         // camino de chispas de la jaula a la chimenea
         if (!libres.isEmpty() && ticks % 5 == 0) {
-            Vec3 de = Vec3.atCenterOf(lab.candado.south()), a = Vec3.atCenterOf(lab.chimenea);
+            Vec3 de = Vec3.atCenterOf(frenteJaula()), a = Vec3.atCenterOf(lab.chimenea);
             for (int i = 0; i <= 8; i++) {
                 Vec3 v = de.lerp(a, i / 8.0);
                 punto(ParticleTypes.HAPPY_VILLAGER, v.x, lab.chimenea.getY() + 0.2, v.z);
@@ -521,7 +794,7 @@ public class Juego {
 
         for (ServerPlayer p : List.copyOf(lab.level.players())) {
             UUID id = p.getUUID();
-            if (!jugadores.contains(id)) continue;
+            if (!jugadores.contains(id) || Agarre.agarrado(id)) continue;
             BlockPos pos = p.blockPosition();
             if (lab.trampas.contains(pos) && ticks >= espera.getOrDefault(id, 0)) {
                 espera.put(id, ticks + 100);
@@ -530,7 +803,7 @@ public class Juego {
                 particulas(ParticleTypes.SNOWFLAKE, pos, 40);
                 msg(p, "§b¡Trampa de hielo!");
             }
-            if (libres.contains(id) && pos.equals(lab.meta)) {
+            if (libres.contains(id) && pos.equals(lab.chimenea)) {
                 escapar(p);
                 if (!activo) return;
             }
@@ -546,7 +819,7 @@ public class Juego {
                 if (libre || p.getInventory().countItem(llaves().get(i)) > 0) tengo |= 1 << i;
             List<Integer> datos = new ArrayList<>(List.of(tengo, libre ? 1 : 0));
             List<BlockPos> metas = new ArrayList<>();
-            for (Item llave : llaves()) metas.add(lab.pedestales.get(orden.indexOf(llave)));
+            for (Item llave : llaves()) metas.add(lab.pedestal[orden.indexOf(llave)]);
             metas.add(lab.candado);
             metas.add(lab.chimenea);
             for (BlockPos b : metas) datos.addAll(List.of(b.getX(), b.getY(), b.getZ()));
@@ -566,6 +839,7 @@ public class Juego {
         anunciar("§6" + p.getGameProfile().getName() + " escapó (" + clasificados.size() + "/" + cupos + ")");
         for (int i = 0; i < 3; i++) cohete();
         if (clasificados.size() >= cupos) granFinal();
+        else revisarFinal();
     }
 
     private static void cerrarSecretos() {
@@ -576,6 +850,7 @@ public class Juego {
     @SubscribeEvent
     public void apagar(ServerStoppingEvent e) {
         terminar();
+        fiesta = 0;
         lab = null;
     }
 }

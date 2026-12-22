@@ -59,7 +59,7 @@ public class LlaveFlotante extends Entity {
 
     @Override
     public boolean shouldBeSaved() {
-        return !esPremio();
+        return false;
     }
 
     public Item llave() {
