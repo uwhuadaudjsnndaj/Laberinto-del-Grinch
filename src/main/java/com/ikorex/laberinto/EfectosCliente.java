@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
@@ -45,8 +46,42 @@ public class EfectosCliente {
         pila.popPose();
     }
 
+    private static float momento, fundido;
+
+    static boolean agarrado() {
+        return manoDe(Minecraft.getInstance().player) != null;
+    }
+
+    /** Barras de cine, borde rojo y fundido a negro durante el arrastre. */
+    static void dibujar(GuiGraphics g) {
+        ManoSombra m = manoDe(Minecraft.getInstance().player);
+        int w = g.guiWidth(), h = g.guiHeight();
+        if (m == null) {
+            // al despertar, la pantalla vuelve poco a poco desde negro
+            if (fundido > 0.01F) g.fill(0, 0, w, h, Estilo.alfa(0, fundido));
+            return;
+        }
+        float t = momento = m.tickCount;
+        int barra = (int) (h * 0.12F * Mth.clamp(t / 16F, 0F, 1F));
+        float latido = 0.75F + 0.25F * Mth.sin(t * 0.55F);
+        for (int i = 0; i < 12; i++) {
+            int c = Estilo.alfa(0x70000A, Mth.clamp(t / ManoSombra.AGARRE, 0F, 1F) * latido * (12 - i) / 16F);
+            g.fill(i * 5, 0, i * 5 + 5, h, c);
+            g.fill(w - i * 5 - 5, 0, w - i * 5, h, c);
+        }
+        fundido = Mth.clamp((t - (ManoSombra.TRAGADO - 8)) / 12F, 0F, 1F);
+        if (fundido > 0F) g.fill(0, 0, w, h, Estilo.alfa(0, fundido));
+        g.fill(0, 0, w, barra, 0xFF000000);
+        g.fill(0, h - barra, w, h, 0xFF000000);
+        if (momento > ManoSombra.AGARRE)
+            g.drawCenteredString(Minecraft.getInstance().font, "§4§lNO TE SUELTA...", w / 2, h - barra / 2 - 4, Estilo.BLANCO);
+    }
+
     private static void tick() {
         Minecraft mc = Minecraft.getInstance();
+        if (manoDe(mc.player) == null) fundido = Math.max(0F, fundido - 0.05F);
+        // si te agarran jugando, se cierra el mini juego
+        else if (mc.screen instanceof MiniJuego) mc.setScreen(null);
         boolean agarrado = mc.player != null && manoDe(mc.player) != null;
         if (agarrado && camaraAntes == null) {
             camaraAntes = mc.options.getCameraType();

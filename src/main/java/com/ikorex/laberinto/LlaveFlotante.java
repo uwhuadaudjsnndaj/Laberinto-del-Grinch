@@ -37,6 +37,10 @@ public class LlaveFlotante extends Entity {
         seguir();
     }
 
+    public int color() {
+        return entityData.get(COLOR);
+    }
+
     public boolean esPremio() {
         return entityData.get(PREMIO);
     }

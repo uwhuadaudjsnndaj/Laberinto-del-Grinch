@@ -13,7 +13,32 @@ import java.util.List;
 
 /** Un solo mensaje servidor -> cliente: tutorial, acertijo o datos del HUD. */
 public class Red {
-    public static final int TUTORIAL = 0, ACERTIJO = 1, HUD = 2;
+    public static final int TUTORIAL = 0, JUEGO = 1, HUD = 2, AVISO = 3, PANEL = 4, INTRO = 5, FINAL = 6, CERRAR = 7;
+    /** Estilos de aviso. */
+    public static final int GRANDE = 0, NOTA = 1, PELIGRO = 2, LATERAL = 3, PODIO = 4;
+    /** Acciones que manda el cliente. */
+    public static final int LISTO = 0, RESULTADO = 1;
+
+    public record Respuesta(int accion, int valor) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<Respuesta> CANAL = new CustomPacketPayload.Type<>(
+                ResourceLocation.fromNamespaceAndPath(LaberintoMod.ID, "respuesta"));
+        public static final StreamCodec<FriendlyByteBuf, Respuesta> CODEC =
+                CustomPacketPayload.codec(Respuesta::escribir, Respuesta::leer);
+
+        void escribir(FriendlyByteBuf b) {
+            b.writeVarInt(accion);
+            b.writeVarInt(valor);
+        }
+
+        static Respuesta leer(FriendlyByteBuf b) {
+            return new Respuesta(b.readVarInt(), b.readVarInt());
+        }
+
+        @Override
+        public CustomPacketPayload.Type<Respuesta> type() {
+            return CANAL;
+        }
+    }
 
     public record Mensaje(int tipo, List<String> textos, List<Integer> numeros) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<Mensaje> CANAL = new CustomPacketPayload.Type<>(
@@ -46,9 +71,14 @@ public class Red {
 
     static void registrar() {
         PayloadTypeRegistry.playS2C().register(Mensaje.CANAL, Mensaje.CODEC);
+        PayloadTypeRegistry.playC2S().register(Respuesta.CANAL, Respuesta.CODEC);
     }
 
     static void enviar(ServerPlayer p, int tipo, List<String> textos, List<Integer> numeros) {
         ServerPlayNetworking.send(p, new Mensaje(tipo, textos, numeros));
+    }
+
+    static void aviso(ServerPlayer p, int estilo, int segundos, String... textos) {
+        enviar(p, AVISO, List.of(textos), List.of(estilo, segundos));
     }
 }

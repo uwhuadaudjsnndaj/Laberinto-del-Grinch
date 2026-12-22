@@ -9,9 +9,11 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.commands.CommandSourceStack;
@@ -29,10 +31,9 @@ import net.minecraft.world.item.component.Fireworks;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
-import net.minecraft.server.level.ServerBossEvent;
-import net.minecraft.world.BossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -43,6 +44,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -56,39 +59,39 @@ import net.minecraft.world.phys.HitResult;
 import java.util.*;
 
 public class Juego {
-    // la primera opcion es la correcta; se mezclan al mostrarlas
-    private static final String[][] ACERTIJOS = {
-            {"Tengo agujas pero no coso. ¿Qué soy?", "Un pino", "Un sastre", "Un erizo de mar"},
-            {"Caigo del cielo blanca y me voy con el sol.", "La nieve", "La lluvia", "La luna"},
-            {"Me cuelgan vacío junto al fuego y amanezco lleno.", "El calcetín", "El plato", "El balde"},
-            {"Cuanto más me quitas, más grande soy.", "Un hoyo", "Un regalo", "Una vela"},
-            {"Lloro mientras alumbro y me hago pequeña.", "La vela", "La estrella", "La campana"},
-            {"Tengo lengua de metal y canto sin boca.", "La campana", "El tambor", "El búho"},
-            {"Zanahoria por nariz y miedo al calor.", "El muñeco de nieve", "El conejo", "El espantapájaros"},
-            {"¿Cuántas puntas suman 3 estrellas de 5 puntas?", "15", "8", "12"},
-            {"En un trineo hay 8 renos. ¿Cuántas patas son?", "32", "24", "16"},
-            {"Si hoy es 20 de diciembre, ¿cuántos días faltan para el 25?", "5", "4", "6"},
-            {"¿Qué sube y nunca baja?", "La edad", "El humo de nieve", "El trineo"},
-            {"Tiene cuello pero no cabeza.", "La botella", "El reno", "El gorro"},
-            {"¿Qué se rompe con solo decir su nombre?", "El silencio", "El cristal", "El hielo"},
-            {"Vuelo sin alas y silbo sin boca.", "El viento", "El cuervo", "El cohete"},
-            {"Sigue la serie: 2, 4, 8, 16...", "32", "24", "20"}};
-    private static final Map<UUID, Integer> pregunta = new HashMap<>();
-    private static final Map<UUID, Integer> correcta = new HashMap<>();
+    private static final int JUEGOS = 3;
+    private static final Map<UUID, Integer> abierto = new HashMap<>();
     private static final Map<UUID, Integer> bloqueo = new HashMap<>();
+    private static final Set<UUID> listos = new HashSet<>();
+    private static boolean esperando;
+    private static int limite;
     private static int fiesta;
 
     private static Mapa lab;
+    // llaves grandes de los pedestales y las que ya tomo alguien (dejan de verse para todos)
+    private static final Entity[] tronos = new Entity[3];
+    private static final Set<Integer> tomadas = new HashSet<>();
+    // llaves colectivas, por color: 0 en su pedestal, 1 la lleva alguien, 2 entregada
+    private static final int[] estado = new int[3];
+    private static final UUID[] dueno = new UUID[3];
+    private static final String[] portador = {"", "", ""};
+    private static boolean abierta;
+    // purga: empieza cuando se abre la chimenea
+    private static int purgaSegundos = 120;
+    private static int purgaTotal, purgaQueda, siguiente;
+    private static boolean ejecutando;
+    private static final Deque<UUID> condenados = new ArrayDeque<>();
+    private static final Set<UUID> mirones = new HashSet<>();
+    private static final SoundEvent SONIDO_PURGA = SoundEvent.createVariableRangeEvent(
+            ResourceLocation.fromNamespaceAndPath("laberinto_navidad", "purga"));
     private static int eliminados;
-    private static final Map<UUID, Integer> gracia = new HashMap<>();
     private static final List<long[]> forzados = new ArrayList<>();
     private static boolean activo;
     private static int cupos = 30;
     private static int ticks;
     private static final Set<UUID> jugadores = new HashSet<>();
-    private static final Set<UUID> libres = new HashSet<>();
     private static final List<String> clasificados = new ArrayList<>();
-    private static final Map<UUID, Integer> pendiente = new HashMap<>();
+    private static final Map<UUID, Integer> inicioJuego = new HashMap<>();
     private static final Map<UUID, Integer> espera = new HashMap<>();
     private static final List<Item> orden = new ArrayList<>();
     private static final List<Entity> entidades = new ArrayList<>();
@@ -96,18 +99,8 @@ public class Juego {
     private static int cerrarEn;
     private static int cuenta;
     private static Prisionero prisionero;
-    private static final ServerBossEvent barra = new ServerBossEvent(Component.literal("Laberinto del Gruñón"),
-            BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
-
     private static void titulo(ServerPlayer p, String grande, String chico) {
-        p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(chico)));
-        p.connection.send(new ClientboundSetTitleTextPacket(Component.literal(grande)));
-    }
-
-    private static void actualizarBarra() {
-        barra.setName(Component.literal("§c❄ §fEscaparon §a" + clasificados.size() + "/" + cupos
-                + " §7| §fEn juego §e" + jugadores.size() + " §7| §fAtrapados §c" + eliminados + " §c❄"));
-        barra.setProgress(Math.min(1F, (float) clasificados.size() / cupos));
+        Red.aviso(p, Red.GRANDE, 3, grande, chico);
     }
 
     private static void punto(ParticleOptions tipo, double x, double y, double z) {
@@ -177,11 +170,11 @@ public class Juego {
     }
 
     private static void msg(ServerPlayer p, String texto) {
-        p.sendSystemMessage(Component.literal(texto));
+        Red.aviso(p, Red.NOTA, 3, texto);
     }
 
     private static void anunciar(String texto) {
-        lab.level.getServer().getPlayerList().broadcastSystemMessage(Component.literal(texto), false);
+        for (ServerPlayer p : lab.level.getServer().getPlayerList().getPlayers()) Red.aviso(p, Red.LATERAL, 5, texto);
     }
 
     private static void sonido(BlockPos p, SoundEvent s) {
@@ -193,6 +186,9 @@ public class Juego {
     }
 
     void registrar() {
+        Navidad.registrar();
+        ServerPlayNetworking.registerGlobalReceiver(Red.Respuesta.CANAL,
+                (r, contexto) -> respuesta(contexto.player(), r.accion(), r.valor()));
         CommandRegistrationCallback.EVENT.register((dispatcher, registros, entorno) -> comandos(dispatcher));
         ServerTickEvents.END_SERVER_TICK.register(this::tick);
         ServerLivingEntityEvents.ALLOW_DEATH.register((entidad, fuente, cantidad) -> muerte(entidad));
@@ -221,6 +217,14 @@ public class Juego {
                         .then(Commands.argument("radio", IntegerArgumentType.integer(10, 150))
                                 .executes(c -> detectar(c.getSource(), IntegerArgumentType.getInteger(c, "radio")))))
                 .then(marcar)
+                .then(Commands.literal("panel").requires(s -> s.hasPermission(2)).executes(c -> panel(c.getSource())))
+                .then(Commands.literal("purga").requires(s -> s.hasPermission(2))
+                        .then(Commands.argument("segundos", IntegerArgumentType.integer(10, 900))
+                                .executes(c -> {
+                                    purgaSegundos = IntegerArgumentType.getInteger(c, "segundos");
+                                    c.getSource().sendSuccess(() -> Component.literal("La purga durará " + purgaSegundos + " s"), true);
+                                    return 1;
+                                })))
                 .then(borrar)
                 .then(Commands.literal("mapa").requires(s -> s.hasPermission(2)).executes(c -> revisar(c.getSource())))
                 .then(Commands.literal("mobs").requires(s -> s.hasPermission(2))
@@ -232,9 +236,6 @@ public class Juego {
                                             m.munecos = IntegerArgumentType.getInteger(c, "munecos");
                                             return guardar(c.getSource(), m, "Duendes: " + m.duendes + ", muñecos: " + m.munecos);
                                         }))))
-                .then(Commands.literal("atrapado").requires(s -> s.hasPermission(2))
-                        .then(Commands.literal("reaparecer").executes(c -> modo(c.getSource(), false)))
-                        .then(Commands.literal("eliminar").executes(c -> modo(c.getSource(), true))))
                 .then(Commands.literal("iniciar").requires(s -> s.hasPermission(2))
                         .executes(c -> iniciar(c.getSource(), 30))
                         .then(Commands.argument("cupos", IntegerArgumentType.integer(1, 200))
@@ -243,10 +244,7 @@ public class Juego {
                     terminar();
                     c.getSource().sendSuccess(() -> Component.literal("Evento detenido."), true);
                     return 1;
-                }))
-                .then(Commands.literal("responder").then(Commands.argument("opcion", IntegerArgumentType.integer(1, 3))
-                        .executes(c -> responder(c.getSource().getPlayerOrException(),
-                                IntegerArgumentType.getInteger(c, "opcion"))))));
+                })));
     }
 
     private static Mapa mapa(CommandSourceStack s) {
@@ -263,11 +261,27 @@ public class Juego {
         return 1;
     }
 
-    private static int modo(CommandSourceStack s, boolean elimina) {
+    /** Abre el panel de marcado con el estado actual del mapa. */
+    private static int panel(CommandSourceStack s) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer p = s.getPlayerOrException();
         Mapa m = mapa(s);
-        m.atraparElimina = elimina;
-        return guardar(s, m, elimina ? "Si un duende te atrapa, quedas ELIMINADO."
-                : "Si un duende te atrapa, reapareces en otro punto.");
+        Red.enviar(p, Red.PANEL, List.of(), List.of(
+                m.pedestal[0] != null ? 1 : 0, m.pedestal[1] != null ? 1 : 0, m.pedestal[2] != null ? 1 : 0,
+                m.candado != null ? 1 : 0, m.prision != null ? 1 : 0, m.chimenea != null ? 1 : 0,
+                m.inicios.size(), m.duendesEn.size(), m.munecosEn.size(), m.trampas.size(),
+                m.puertasFalsas.size(), m.secretos.size()));
+        return 1;
+    }
+
+    /** Si se miro el suelo o una pared, pone un pedestal encima; si ya es un pedestal o trono, lo respeta. */
+    private static BlockPos colocarPedestal(ServerLevel level, BlockPos mira) {
+        BlockState e = level.getBlockState(mira);
+        if (e.is(Navidad.PEDESTAL) || !e.isCollisionShapeFullBlock(level, mira)) return mira;
+        BlockPos arriba = mira.above();
+        if (level.getBlockState(arriba).is(Navidad.PEDESTAL)) return arriba;
+        if (!level.getBlockState(arriba).canBeReplaced()) return mira;
+        level.setBlock(arriba, Navidad.PEDESTAL.defaultBlockState(), 3);
+        return arriba;
     }
 
     private static int detectar(CommandSourceStack s, int radio) {
@@ -310,9 +324,9 @@ public class Juego {
             return 0;
         }
         switch (punto) {
-            case "pedestal1" -> m.pedestal[0] = mira;
-            case "pedestal2" -> m.pedestal[1] = mira;
-            case "pedestal3" -> m.pedestal[2] = mira;
+            case "pedestal1" -> m.pedestal[0] = colocarPedestal(s.getLevel(), mira);
+            case "pedestal2" -> m.pedestal[1] = colocarPedestal(s.getLevel(), mira);
+            case "pedestal3" -> m.pedestal[2] = colocarPedestal(s.getLevel(), mira);
             case "candado" -> m.candado = mira;
             case "prisionero" -> m.prision = pies;
             case "chimenea" -> m.chimenea = pies;
@@ -365,6 +379,8 @@ public class Juego {
             return 0;
         }
         activo = true;
+        esperando = true;
+        limite = ticks + 300; // la partida empieza 15 s despues de mostrar el tutorial
         cupos = n;
         orden.addAll(llaves());
         Collections.shuffle(orden);
@@ -373,11 +389,10 @@ public class Juego {
 
         // llave grande flotando sobre cada trono
         for (int i = 0; i < 3; i++) {
-            BlockPos p = lab.pedestal[i];
-            LlaveFlotante f = new LlaveFlotante(LaberintoMod.LLAVE_FLOTANTE, lab.level);
-            f.moveTo(p.getX() + 0.5, p.getY() + 1.1, p.getZ() + 0.5, 0, 0);
-            f.setColor(llaves().indexOf(orden.get(i)));
-            agregar(f);
+            // si el pedestal marcado esta vacio, se coloca uno
+            if (lab.level.getBlockState(lab.pedestal[i]).isAir())
+                lab.level.setBlock(lab.pedestal[i], Navidad.PEDESTAL.defaultBlockState(), 3);
+            ponerLlave(i);
         }
 
         Prisionero pr = new Prisionero(LaberintoMod.PRISIONERO, lab.level);
@@ -394,14 +409,10 @@ public class Juego {
             p.setGameMode(GameType.ADVENTURE);
             p.setHealth(p.getMaxHealth());
             aparecer(p, lab.inicios.get(i++ % lab.inicios.size()));
-            msg(p, "§a¡Busca las 3 llaves, libera al prisionero y escapa por la chimenea!");
         }
 
-        cuenta = 400; // 20 segundos: tutorial y cuenta regresiva
-        actualizarBarra();
         lista.forEach(p -> {
-            barra.addPlayer(p);
-            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 400, 7));
+            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 2000, 7));
             Red.enviar(p, Red.TUTORIAL, List.of(), List.of());
         });
         s.sendSuccess(() -> Component.literal("Evento iniciado con " + lista.size() + " jugadores, " + n + " cupos."), true);
@@ -424,26 +435,63 @@ public class Juego {
         entidades.add(en);
     }
 
+    private static void ponerLlave(int i) {
+        BlockPos p = lab.pedestal[i];
+        LlaveFlotante f = new LlaveFlotante(LaberintoMod.LLAVE_FLOTANTE, lab.level);
+        f.moveTo(p.getX() + 0.5, p.getY() + 1.1, p.getZ() + 0.5, 0, 0);
+        f.setColor(llaves().indexOf(orden.get(i)));
+        agregar(f);
+        tronos[i] = f;
+    }
+
+    /** Si quien lleva una llave cae o se desconecta, la llave vuelve a su pedestal. */
+    private static void devolver(UUID id) {
+        for (int c = 0; c < 3; c++) {
+            if (estado[c] != 1 || !id.equals(dueno[c])) continue;
+            estado[c] = 0;
+            dueno[c] = null;
+            portador[c] = "";
+            int i = orden.indexOf(llaves().get(c));
+            tomadas.remove(i);
+            ponerLlave(i);
+            anunciar("§eUna llave volvió a su pedestal");
+        }
+    }
+
     private static void terminar() {
+        if (lab != null && lab.level != null) {
+            for (ServerPlayer p : lab.level.getServer().getPlayerList().getPlayers()) {
+                quitarLlaves(p);
+                if ((esperando || ejecutando) && jugadores.contains(p.getUUID())) p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            }
+        }
         activo = false;
+        esperando = false;
+        ejecutando = false;
+        purgaTotal = purgaQueda = 0;
+        condenados.clear();
+        mirones.clear();
+        tomadas.clear();
+        Arrays.fill(tronos, null);
+        Arrays.fill(estado, 0);
+        Arrays.fill(dueno, null);
+        Arrays.fill(portador, "");
+        abierta = false;
+        listos.clear();
+        abierto.clear();
         fiesta = 0;
-        pregunta.clear();
-        correcta.clear();
         bloqueo.clear();
         cuenta = 0;
-        barra.removeAllPlayers();
         entidades.forEach(Entity::discard);
         entidades.clear();
         cerrarSecretos();
         jugadores.clear();
-        libres.clear();
         clasificados.clear();
         Agarre.limpiar();
-        gracia.clear();
         eliminados = 0;
         if (lab != null) forzados.forEach(c -> lab.level.setChunkForced((int) c[0], (int) c[1], false));
         forzados.clear();
-        pendiente.clear();
+        inicioJuego.clear();
         espera.clear();
         orden.clear();
     }
@@ -458,9 +506,13 @@ public class Juego {
     }
 
     static boolean cazable(ServerPlayer p) {
-        return activo && cuenta == 0 && p.isAlive() && !p.isSpectator() && !p.isCreative()
-                && jugadores.contains(p.getUUID()) && !Agarre.agarrado(p.getUUID())
-                && ticks >= gracia.getOrDefault(p.getUUID(), 0);
+        return activo && !esperando && !ejecutando && !enMiniJuego(p.getUUID()) && cuenta == 0 && p.isAlive() && !p.isSpectator() && !p.isCreative()
+                && jugadores.contains(p.getUUID()) && !Agarre.agarrado(p.getUUID());
+    }
+
+    /** Protegido mientras resuelve un mini juego (maximo 60 s, para que no sirva de escondite). */
+    private static boolean enMiniJuego(UUID id) {
+        return abierto.containsKey(id) && ticks - inicioJuego.getOrDefault(id, 0) < 1200;
     }
 
     static void congelado(ServerPlayer p) {
@@ -474,21 +526,13 @@ public class Juego {
     static void atrapado(ServerPlayer p) {
         if (!cazable(p)) return;
         sonido(p.blockPosition(), SoundEvents.WITCH_CELEBRATE);
-        titulo(p, "§4§l¡TE ATRAPÓ!", "§7Algo sale del suelo...");
-        Agarre.iniciar(p, lab.atraparElimina);
+        Agarre.iniciar(p, true);
     }
 
     /** La mano termino de arrastrar al jugador. */
     static void tragado(ServerPlayer p, boolean eliminar, Vec3 donde) {
         if (!activo || !jugadores.contains(p.getUUID())) return;
         p.removeEffect(MobEffects.DARKNESS);
-        if (!eliminar) {
-            gracia.put(p.getUUID(), ticks + 100);
-            aparecer(p, lab.inicios.get(p.getRandom().nextInt(lab.inicios.size())));
-            p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 30, 0));
-            titulo(p, "§eDespiertas en otro lugar", "§fConservas tus llaves");
-            return;
-        }
         eliminar(p);
         p.teleportTo(lab.level, donde.x, donde.y + 2, donde.z, p.getYRot(), 30);
         titulo(p, "§4§lELIMINADO", "§7La oscuridad te tragó");
@@ -498,12 +542,13 @@ public class Juego {
 
     private static void eliminar(ServerPlayer p) {
         jugadores.remove(p.getUUID());
-        libres.remove(p.getUUID());
-        pendiente.remove(p.getUUID());
+        devolver(p.getUUID());
+        abierto.remove(p.getUUID());
         eliminados++;
+        mirones.add(p.getUUID());
         quitarLlaves(p);
         p.setGameMode(GameType.SPECTATOR);
-        actualizarBarra();
+        enviarHud();
     }
 
     private static void revisarFinal() {
@@ -516,7 +561,6 @@ public class Juego {
         if (!activo || !(entidad instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return true;
         p.setHealth(p.getMaxHealth());
         p.clearFire();
-        if (!Agarre.agarrado(p.getUUID())) titulo(p, "§4§lHAS MUERTO", "§7Algo sale del suelo...");
         // si cayo al vacio no hay suelo del que salga la mano
         if (p.getY() < lab.chimenea.getY() - 12) aparecer(p, lab.inicios.get(0));
         Agarre.iniciar(p, true);
@@ -527,14 +571,17 @@ public class Juego {
     private boolean golpe(LivingEntity entidad, DamageSource fuente) {
         if (!activo || !(entidad instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return true;
         // sin PvP, y nada te dania mientras la mano te arrastra
-        return !(fuente.getEntity() instanceof ServerPlayer) && !Agarre.agarrado(p.getUUID());
+        // ningun mob ni jugador puede hacer daño durante el evento
+        return !(fuente.getEntity() instanceof Player) && !(fuente.getEntity() instanceof Mob)
+                && !Agarre.agarrado(p.getUUID());
     }
 
     private void salida(ServerPlayer p) {
         if (!activo || !jugadores.contains(p.getUUID())) return;
         boolean muerto = Agarre.eliminaba(p.getUUID());
         Agarre.cancelar(p.getUUID());
-        barra.removePlayer(p);
+        abierto.remove(p.getUUID());
+        devolver(p.getUUID());
         if (muerto) {
             eliminar(p);
             revisarFinal();
@@ -542,64 +589,77 @@ public class Juego {
     }
 
     private void entrada(ServerPlayer p) {
-        if (activo && jugadores.contains(p.getUUID())) barra.addPlayer(p);
-    }
-
-    private static void preguntar(ServerPlayer p, int pedestal) {
-        UUID id = p.getUUID();
-        if (ticks < bloqueo.getOrDefault(id, 0)) {
-            msg(p, "§cEspera " + ((bloqueo.get(id) - ticks) / 20 + 1) + " s para volver a intentar.");
+        if (!activo) {
+            quitarLlaves(p);
             return;
         }
-        // si ya tiene una pregunta abierta en este pedestal, no la cambia
-        if (!Integer.valueOf(pedestal).equals(pendiente.get(id))) {
-            pendiente.put(id, pedestal);
-            pregunta.put(id, p.getRandom().nextInt(ACERTIJOS.length));
+        if (jugadores.contains(p.getUUID())) {
+            listos.add(p.getUUID());
+            quitarLlaves(p); // si salio con una llave, esta ya volvio a su pedestal
         }
-        String[] q = ACERTIJOS[pregunta.get(id)];
-        List<Integer> mezcla = new ArrayList<>(List.of(1, 2, 3));
-        Collections.shuffle(mezcla);
-        List<String> textos = new ArrayList<>();
-        textos.add(q[0]);
-        for (int n = 1; n <= 3; n++) {
-            int op = mezcla.get(n - 1);
-            if (op == 1) correcta.put(id, n);
-            textos.add(q[op]);
+    }
+
+    private static void abrirJuego(ServerPlayer p, int pedestal) {
+        UUID id = p.getUUID();
+        if (ticks < bloqueo.getOrDefault(id, 0)) {
+            msg(p, "§cEspera " + ((bloqueo.get(id) - ticks) / 20 + 1) + " s para volver a intentar");
+            return;
         }
-        Red.enviar(p, Red.ACERTIJO, textos, List.of());
+        abierto.put(id, pedestal);
+        inicioJuego.put(id, ticks);
+        // cada pedestal tiene un mini juego distinto, repartido segun el jugador
+        int juego = (pedestal + Math.floorMod(id.hashCode(), JUEGOS)) % JUEGOS;
+        Red.enviar(p, Red.JUEGO, List.of(), List.of(juego, p.getRandom().nextInt(1_000_000)));
         sonido(p.blockPosition(), SoundEvents.BELL_BLOCK);
     }
 
-    private static int responder(ServerPlayer p, int opcion) {
+    private static void respuesta(ServerPlayer p, int accion, int valor) {
         UUID id = p.getUUID();
-        Integer i = pendiente.get(id);
-        if (!activo || i == null) {
-            msg(p, "No tienes ningún acertijo pendiente.");
-            return 0;
+        if (!activo || !jugadores.contains(id)) return;
+        if (accion == Red.LISTO) {
+            listos.add(id);
+            return;
         }
+        Integer i = abierto.remove(id);
+        if (i == null || Agarre.agarrado(id)) return;
         if (!p.blockPosition().closerThan(lab.pedestal[i], 7)) {
-            msg(p, "§cVuelve junto al pedestal para responder.");
-            return 0;
+            msg(p, "§cQuédate junto al pedestal para jugar");
+            return;
         }
-        pendiente.remove(id);
-        if (opcion != correcta.getOrDefault(id, 0)) {
-            bloqueo.put(id, ticks + 160);
-            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
+        if (valor != 1 || ticks - inicioJuego.getOrDefault(id, ticks) < 40) {
+            bloqueo.put(id, ticks + 100);
             sonido(p.blockPosition(), SoundEvents.WITCH_CELEBRATE);
-            titulo(p, "§c✘", "§fEn 8 segundos tendrás otro acertijo");
-            return 0;
+            titulo(p, "§c✘ Fallaste", "§fInténtalo de nuevo en 5 segundos");
+            return;
+        }
+        if (tomadas.contains(i)) {
+            msg(p, "§eOtro jugador llegó primero");
+            return;
         }
         Item llave = orden.get(i);
-        if (p.getInventory().countItem(llave) == 0 && !p.getInventory().add(new ItemStack(llave))) {
-            msg(p, "§cHaz espacio en tu inventario y vuelve a intentarlo.");
-            return 0;
+        int color = llaves().indexOf(llave);
+        tomadas.add(i);
+        if (tronos[i] != null) tronos[i].discard();
+        estado[color] = 1;
+        dueno[color] = id;
+        portador[color] = p.getGameProfile().getName();
+        p.getInventory().add(new ItemStack(llave));
+        // los demas que estaban jugando por esta llave salen del mini juego
+        for (UUID otro : List.copyOf(abierto.keySet())) {
+            if (!abierto.get(otro).equals(i)) continue;
+            abierto.remove(otro);
+            ServerPlayer o = p.getServer().getPlayerList().getPlayer(otro);
+            if (o != null) {
+                Red.enviar(o, Red.CERRAR, List.of(), List.of());
+                msg(o, "§e" + p.getGameProfile().getName() + " consiguió la llave antes");
+            }
         }
-        long total = llaves().stream().filter(k -> p.getInventory().countItem(k) > 0).count();
-        titulo(p, "§6✦ ¡Llave! ✦", "§f" + total + "/3");
+        titulo(p, "§6✦ ¡Tienes una llave! ✦", "§fLlévala con el prisionero");
+        anunciar("§6✦ §f" + p.getGameProfile().getName() + " §7encontró una llave");
         sonido(p.blockPosition(), SoundEvents.PLAYER_LEVELUP);
-        animarLlave(p, llaves().indexOf(llave));
+        animarLlave(p, color);
         particulas(ParticleTypes.TOTEM_OF_UNDYING, p.blockPosition(), 40);
-        return 1;
+        enviarHud();
     }
 
     private static void animarLlave(ServerPlayer p, int color) {
@@ -630,15 +690,13 @@ public class Juego {
     }
 
     private static void granFinal() {
-        String[] medallas = {"§6🥇 ", "§7🥈 ", "§c🥉 "};
-        anunciar("§c§m     §r §f❄ FIN DEL LABERINTO ❄ §a§m     ");
-        for (int i = 0; i < Math.min(3, clasificados.size()); i++) anunciar(medallas[i] + clasificados.get(i));
-        anunciar("§aClasificados: §f" + String.join(", ", clasificados));
         for (ServerPlayer p : lab.level.getServer().getPlayerList().getPlayers()) {
-            boolean gano = clasificados.contains(p.getGameProfile().getName());
+            int puesto = clasificados.indexOf(p.getGameProfile().getName()) + 1;
             if (jugadores.contains(p.getUUID())) p.setGameMode(GameType.SPECTATOR);
-            titulo(p, gano ? "§6¡CLASIFICASTE!" : "§c¡Fin del juego!",
-                    clasificados.isEmpty() ? "" : "§fGanador: " + clasificados.get(0));
+            // 3 portadores de llaves y despues los clasificados en orden
+            List<String> textos = new ArrayList<>(Arrays.asList(portador));
+            textos.addAll(clasificados);
+            Red.enviar(p, Red.FINAL, textos, List.of(puesto, eliminados));
         }
         sonido(lab.chimenea, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE);
         terminar();
@@ -648,24 +706,29 @@ public class Juego {
     // ---------- interacciones ----------
     private InteractionResult bloque(Player jugador, Level mundo, InteractionHand mano, BlockHitResult golpe) {
         if (!activo || !(jugador instanceof ServerPlayer p) || !jugadores.contains(p.getUUID())) return InteractionResult.PASS;
+        if (ejecutando) return InteractionResult.FAIL;
         BlockPos pos = golpe.getBlockPos();
         if (Agarre.agarrado(p.getUUID())) return InteractionResult.FAIL;
         int pedestal = Arrays.asList(lab.pedestal).indexOf(pos);
         boolean falsa = lab.puertasFalsas.contains(pos);
         boolean secreto = lab.secretos.contains(pos);
         if (pos.equals(lab.candado)) {
-            if (mano == InteractionHand.MAIN_HAND) liberar(p);
+            if (mano == InteractionHand.MAIN_HAND) entregar(p);
             return InteractionResult.SUCCESS;
         }
         if (pedestal < 0 && !falsa && !secreto) return InteractionResult.PASS;
         if (mano != InteractionHand.MAIN_HAND) return InteractionResult.SUCCESS;
 
         if (pedestal >= 0) {
-            if (p.getInventory().countItem(orden.get(pedestal)) > 0) {
-                msg(p, "Ya tienes esta llave.");
+            if (esperando) {
+                msg(p, "§eEspera a que empiece la partida");
                 return InteractionResult.SUCCESS;
             }
-            preguntar(p, pedestal);
+            if (tomadas.contains(pedestal)) {
+                msg(p, "§eOtro jugador ya tiene esta llave");
+                return InteractionResult.SUCCESS;
+            }
+            abrirJuego(p, pedestal);
         } else if (falsa) {
             sonido(pos, SoundEvents.CHEST_LOCKED);
             particulas(ParticleTypes.SMOKE, pos, 20);
@@ -690,23 +753,38 @@ public class Juego {
     /** El cliente manda dos paquetes por clic; solo se actua con el segundo para no repetir mensajes. */
     private InteractionResult npc(Player jugador, InteractionHand mano, Entity objetivo, boolean actuar) {
         if (!(objetivo instanceof Prisionero) || !(jugador instanceof ServerPlayer p)) return InteractionResult.PASS;
-        if (actuar && mano == InteractionHand.MAIN_HAND && activo && jugadores.contains(p.getUUID())) liberar(p);
+        if (actuar && mano == InteractionHand.MAIN_HAND && activo && jugadores.contains(p.getUUID())) entregar(p);
         return InteractionResult.SUCCESS;
     }
 
-    private static void liberar(ServerPlayer p) {
-        if (libres.contains(p.getUUID())) {
-            msg(p, "§e¡Corre a la chimenea!");
+    private static void entregar(ServerPlayer p) {
+        if (ejecutando || esperando) return;
+        if (abierta) {
+            msg(p, "§e¡La chimenea está abierta! ¡Corre!");
             return;
         }
-        long tiene = llaves().stream().filter(l -> p.getInventory().countItem(l) > 0).count();
-        if (tiene < 3) {
-            msg(p, "§ePrisionero: necesito las 3 llaves. Tienes " + tiene + "/3.");
+        int entrego = 0;
+        for (int c = 0; c < 3; c++) {
+            if (estado[c] != 1 || !p.getUUID().equals(dueno[c])) continue;
+            estado[c] = 2;
+            entrego++;
+        }
+        long total = Arrays.stream(estado).filter(e -> e == 2).count();
+        if (entrego == 0) {
+            msg(p, "§ePrisionero: tráiganme las llaves. Van " + total + "/3.");
             return;
         }
         quitarLlaves(p);
-        libres.add(p.getUUID());
         prisionero.swing(InteractionHand.MAIN_HAND);
+        sonido(lab.prision, SoundEvents.IRON_TRAPDOOR_OPEN);
+        particulas(ParticleTypes.HEART, lab.prision, 12);
+        anunciar("§a✔ §f" + p.getGameProfile().getName() + " §7entregó su llave §8(" + total + "/3)");
+        if (total == 3) abrirChimenea();
+        enviarHud();
+    }
+
+    private static void abrirChimenea() {
+        abierta = true;
         // un prisionero guia salta desde la jaula hasta la chimenea
         Prisionero guia = new Prisionero(LaberintoMod.PRISIONERO, lab.level);
         guia.saltar(Vec3.atBottomCenterOf(frenteJaula()), Vec3.atBottomCenterOf(lab.chimenea));
@@ -714,11 +792,82 @@ public class Juego {
         guia.setCustomNameVisible(true);
         agregar(guia);
         sonido(lab.chimenea, SoundEvents.FIREWORK_ROCKET_LAUNCH);
-        particulas(ParticleTypes.HEART, lab.prision, 12);
-        titulo(p, "§a¡Chimenea abierta!", "§f¡Corre a escapar!");
-        msg(p, "§aPrisionero: ¡Gracias! He abierto la chimenea para ti.");
         sonido(lab.chimenea, SoundEvents.IRON_DOOR_OPEN);
         particulas(ParticleTypes.FIREWORK, lab.chimenea, 60);
+        iniciarPurga();
+    }
+
+    // ---------- la purga ----------
+    private static void sirena() {
+        for (ServerPlayer p : lab.level.players())
+            p.playNotifySound(SONIDO_PURGA, SoundSource.MASTER, 1F, 1F);
+    }
+
+    private static void iniciarPurga() {
+        purgaTotal = purgaQueda = purgaSegundos * 20;
+        sirena();
+        for (ServerPlayer p : lab.level.players())
+            if (jugadores.contains(p.getUUID()))
+                titulo(p, "§4§l☠ LA PURGA ☠", "§f¡Todos a la chimenea! " + purgaSegundos + " s");
+    }
+
+    private static void tickPurga(MinecraftServer server) {
+        if (!ejecutando) {
+            purgaQueda--;
+            if (purgaQueda % 20 == 0) {
+                int s = purgaQueda / 20;
+                if (s == 10) sirena();
+                if (s > 0 && (s == 30 || s <= 10))
+                    for (ServerPlayer p : lab.level.players())
+                        if (jugadores.contains(p.getUUID())) {
+                            titulo(p, "§c§l" + s, "§f¡A la chimenea!");
+                            p.playNotifySound(SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.MASTER, 1F, 0.6F);
+                        }
+            }
+            if (purgaQueda > 0) return;
+            // se acabo el tiempo: nadie mas escapa y la mano va por ellos uno por uno
+            ejecutando = true;
+            siguiente = ticks + 40;
+            condenados.addAll(jugadores);
+            sirena();
+            for (ServerPlayer p : lab.level.players())
+                if (jugadores.contains(p.getUUID())) {
+                    abierto.remove(p.getUUID());
+                    p.closeContainer();
+                    p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20 * 600, 7));
+                    titulo(p, "§4§lSE CERRÓ LA CHIMENEA", "§7Ya no hay salida");
+                }
+            return;
+        }
+        if (ticks < siguiente) return;
+        while (!condenados.isEmpty()) {
+            UUID id = condenados.poll();
+            if (!jugadores.contains(id)) continue;
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p == null) {
+                jugadores.remove(id);
+                eliminados++;
+                continue;
+            }
+            p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            mirar(server, p);
+            anunciar("§4☠ §fLa mano viene por §c" + p.getGameProfile().getName());
+            Agarre.iniciar(p, true);
+            // con pocos jugadores se ve cada animacion completa; con muchos se acelera
+            int total = Math.max(1, condenados.size() + 1);
+            siguiente = ticks + Math.max(30, Math.min(ManoSombra.DURACION, 1800 / total));
+            return;
+        }
+        revisarFinal();
+    }
+
+    /** Los que ya estan de espectadores miran a la siguiente victima. */
+    private static void mirar(MinecraftServer server, ServerPlayer victima) {
+        for (UUID id : mirones) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p != null && p.isSpectator())
+                p.teleportTo(lab.level, victima.getX(), victima.getY() + 2, victima.getZ() + 4, 180F, 25F);
+        }
     }
 
     /** El bloque libre delante del candado, del lado contrario al prisionero. */
@@ -736,24 +885,36 @@ public class Juego {
         if (!abiertos.isEmpty() && ticks >= cerrarEn) cerrarSecretos();
         if (!activo) return;
 
-        if (cuenta > 0) {
-            if (cuenta <= 100 && cuenta % 20 == 0) {
-                for (ServerPlayer p : lab.level.players()) {
-                    if (!jugadores.contains(p.getUUID())) continue;
-                    titulo(p, "§e" + cuenta / 20, "§fPrepárate...");
-                    sonido(p.blockPosition(), SoundEvents.BELL_BLOCK);
-                }
+        if (purgaTotal > 0) {
+            tickPurga(server);
+            if (!activo) return;
+        }
+
+        if (esperando) {
+            List<ServerPlayer> en = lab.level.players().stream().filter(p -> jugadores.contains(p.getUUID())).toList();
+            long ya = en.stream().filter(p -> listos.contains(p.getUUID())).count();
+            if (ticks >= limite) {
+                esperando = false;
+                cuenta = 100;
+                en.forEach(p -> p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN));
+                en.forEach(p -> p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 7)));
+                en.forEach(p -> Red.enviar(p, Red.INTRO, List.of(), List.of()));
+            } else if (ticks % 20 == 0) {
+                for (ServerPlayer p : en)
+                    if (listos.contains(p.getUUID())) Red.aviso(p, Red.NOTA, 2, "§eLa partida empieza en " + (limite - ticks) / 20 + " s");
             }
+        }
+
+        if (cuenta > 0) {
             if (--cuenta == 0) {
                 soltarDuendes();
-                for (ServerPlayer p : lab.level.players())
-                    if (jugadores.contains(p.getUUID())) titulo(p, "§a§l¡CORRE!", "§cLos duendes están sueltos");
+                anunciar("§c⚠ §fLos duendes están sueltos");
             }
         }
 
         // espirales en pedestales y chimenea, nieve cayendo y rastro de los duendes
         if (ticks % 2 == 0) {
-            for (int i = 0; i < 3; i++) espiral(ParticleTypes.END_ROD, lab.pedestal[i], 0.9, i);
+            
             espiral(ParticleTypes.FLAME, lab.chimenea, 0.6, 0);
             for (Entity en : entidades)
                 if (en.getClass() == Duende.class) punto(ParticleTypes.WITCH, en.getX(), en.getY() + 0.1, en.getZ());
@@ -762,11 +923,15 @@ public class Juego {
         if (ticks % 4 == 0) {
             int[] colores = {0xFF2838, 0x28DC60, 0xFFC828};
             for (int i = 0; i < 3; i++) {
+                if (tomadas.contains(i)) continue;
                 BlockPos p = lab.pedestal[i];
                 int c = colores[llaves().indexOf(orden.get(i))];
                 DustParticleOptions polvo = new DustParticleOptions(
                         new Vector3f((c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F), 1.4F);
-                lab.level.sendParticles(polvo, p.getX() + 0.5, p.getY() + 2.6, p.getZ() + 0.5, 6, 0.08, 0.9, 0.08, 0);
+                for (ServerPlayer j : lab.level.players())
+                    if (jugadores.contains(j.getUUID()))
+                        lab.level.sendParticles(j, polvo, false, p.getX() + 0.5, p.getY() + 2.6, p.getZ() + 0.5,
+                                6, 0.08, 0.9, 0.08, 0);
             }
         }
         if (ticks % 10 == 0) {
@@ -781,17 +946,29 @@ public class Juego {
                 if (!jugadores.contains(p.getUUID())) continue;
                 if (entidades.stream().anyMatch(en -> en.getClass() == Duende.class && en.distanceToSqr(p) < 100)) {
                     p.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1F, 1F);
-                    p.displayClientMessage(Component.literal("§4⚠ Un duende está cerca ⚠"), true);
+                    Red.aviso(p, Red.PELIGRO, 2, "§c⚠ Un duende está cerca ⚠");
                 }
             }
         }
         if (ticks % 10 == 0) enviarHud();
         // camino de chispas de la jaula a la chimenea
-        if (!libres.isEmpty() && ticks % 5 == 0) {
+        if (abierta && !ejecutando && ticks % 5 == 0) {
             Vec3 de = Vec3.atCenterOf(frenteJaula()), a = Vec3.atCenterOf(lab.chimenea);
             for (int i = 0; i <= 8; i++) {
                 Vec3 v = de.lerp(a, i / 8.0);
                 punto(ParticleTypes.HAPPY_VILLAGER, v.x, lab.chimenea.getY() + 0.2, v.z);
+            }
+        }
+        // las llaves no se pueden perder: se borran las tiradas y se devuelven a quien las lleva
+        if (ticks % 10 == 0) {
+            for (ItemEntity e : lab.level.getEntities(EntityType.ITEM, e -> llaves().contains(e.getItem().getItem())))
+                e.discard();
+            for (int c = 0; c < 3; c++) {
+                if (estado[c] != 1) continue;
+                ServerPlayer p = server.getPlayerList().getPlayer(dueno[c]);
+                if (p != null && !Agarre.agarrado(dueno[c]) && p.containerMenu.getCarried().isEmpty()
+                        && p.getInventory().countItem(llaves().get(c)) == 0)
+                    p.getInventory().add(new ItemStack(llaves().get(c)));
             }
         }
         if (ticks % 4 != 0) return;
@@ -807,7 +984,7 @@ public class Juego {
                 particulas(ParticleTypes.SNOWFLAKE, pos, 40);
                 msg(p, "§b¡Trampa de hielo!");
             }
-            if (libres.contains(id) && pos.equals(lab.chimenea)) {
+            if (abierta && !ejecutando && clasificados.size() < cupos && pos.equals(lab.chimenea)) {
                 escapar(p);
                 if (!activo) return;
             }
@@ -816,33 +993,35 @@ public class Juego {
 
     private static void enviarHud() {
         for (ServerPlayer p : lab.level.players()) {
-            if (!jugadores.contains(p.getUUID())) continue;
-            boolean libre = libres.contains(p.getUUID());
-            int tengo = 0;
-            for (int i = 0; i < 3; i++)
-                if (libre || p.getInventory().countItem(llaves().get(i)) > 0) tengo |= 1 << i;
-            List<Integer> datos = new ArrayList<>(List.of(tengo, libre ? 1 : 0));
-            List<BlockPos> metas = new ArrayList<>();
-            for (Item llave : llaves()) metas.add(lab.pedestal[orden.indexOf(llave)]);
-            metas.add(lab.candado);
-            metas.add(lab.chimenea);
-            for (BlockPos b : metas) datos.addAll(List.of(b.getX(), b.getY(), b.getZ()));
-            Red.enviar(p, Red.HUD, List.of(), datos);
+            UUID id = p.getUUID();
+            if (!jugadores.contains(id) && !mirones.contains(id)) continue;
+            int mias = 0;
+            for (int c = 0; c < 3; c++)
+                if (estado[c] == 1 && id.equals(dueno[c])) mias |= 1 << c;
+            // la posicion del prisionero solo la recibe quien lleva una llave; la chimenea, cuando ya abrio
+            BlockPos meta = abierta ? lab.chimenea : mias != 0 ? lab.prision : null;
+            List<Integer> datos = new ArrayList<>(List.of(estado[0], estado[1], estado[2], mias,
+                    purgaQueda, purgaTotal, ejecutando ? 1 : 0, clasificados.size(), cupos, jugadores.size(),
+                    meta == null ? 0 : 1, meta == null ? 0 : meta.getX(), meta == null ? 0 : meta.getZ(),
+                    jugadores.contains(id) ? 1 : 0));
+            Red.enviar(p, Red.HUD, List.of(portador), datos);
         }
     }
 
     private static void escapar(ServerPlayer p) {
+        devolver(p.getUUID());
         jugadores.remove(p.getUUID());
-        libres.remove(p.getUUID());
         clasificados.add(p.getGameProfile().getName());
+        mirones.add(p.getUUID());
         particulas(ParticleTypes.FIREWORK, lab.chimenea, 80);
         sonido(lab.chimenea, SoundEvents.FIREWORK_ROCKET_LAUNCH);
         p.setGameMode(GameType.SPECTATOR);
-        actualizarBarra();
+        enviarHud();
         titulo(p, "§6¡ESCAPASTE!", "§fPuesto #" + clasificados.size());
         anunciar("§6" + p.getGameProfile().getName() + " escapó (" + clasificados.size() + "/" + cupos + ")");
         for (int i = 0; i < 3; i++) cohete();
-        if (clasificados.size() >= cupos) granFinal();
+        // cupos llenos: la chimenea se cierra ya y empieza la purga para el resto
+        if (clasificados.size() >= cupos && !jugadores.isEmpty()) purgaQueda = 1;
         else revisarFinal();
     }
 

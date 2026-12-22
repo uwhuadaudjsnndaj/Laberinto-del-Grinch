@@ -2,7 +2,6 @@ package com.ikorex.laberinto;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -84,7 +83,7 @@ public class Duende extends PathfinderMob {
                 // aviso al verte
                 visto = p;
                 playSound(SoundEvents.VEX_CHARGE, 1.4F, 0.6F);
-                p.displayClientMessage(Component.literal("§c§l¡Te vieron! ¡Corre!"), true);
+                Red.aviso(p, Red.PELIGRO, 2, "§c§l¡Te vieron! ¡Corre!");
                 if (level() instanceof ServerLevel s)
                     s.sendParticles(ParticleTypes.ANGRY_VILLAGER, getX(), getY() + 2.1, getZ(), 5, 0.3, 0.2, 0.3, 0);
             }

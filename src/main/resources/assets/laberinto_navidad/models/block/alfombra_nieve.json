@@ -1,0 +1,41 @@
+{
+ "parent": "block/block",
+ "textures": {
+  "n": "laberinto_navidad:block/nieve",
+  "particle": "laberinto_navidad:block/nieve"
+ },
+ "elements": [
+  {
+   "from": [
+    0,
+    0,
+    0
+   ],
+   "to": [
+    16,
+    1,
+    16
+   ],
+   "faces": {
+    "up": {
+     "texture": "#n"
+    },
+    "down": {
+     "texture": "#n"
+    },
+    "north": {
+     "texture": "#n"
+    },
+    "south": {
+     "texture": "#n"
+    },
+    "east": {
+     "texture": "#n"
+    },
+    "west": {
+     "texture": "#n"
+    }
+   }
+  }
+ ]
+}

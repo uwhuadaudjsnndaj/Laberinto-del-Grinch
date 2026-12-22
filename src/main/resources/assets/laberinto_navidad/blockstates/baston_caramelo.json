@@ -1,0 +1,16 @@
+{
+ "variants": {
+  "axis=y": {
+   "model": "laberinto_navidad:block/baston_caramelo"
+  },
+  "axis=z": {
+   "model": "laberinto_navidad:block/baston_caramelo",
+   "x": 90
+  },
+  "axis=x": {
+   "model": "laberinto_navidad:block/baston_caramelo",
+   "x": 90,
+   "y": 90
+  }
+ }
+}

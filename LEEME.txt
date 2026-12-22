@@ -21,19 +21,18 @@ USO (operador) - VERSION 8, el mapa ya está construido (el mod no pone ni quita
      /laberinto detener
   Opciones:
      /laberinto mobs 3 2                 3 duendes y 2 muñecos
-     /laberinto atrapado reaparecer      el duende te lleva a otro punto (por defecto)
-     /laberinto atrapado eliminar        el duende te elimina
   Se guarda en la carpeta del mundo: no hay que repetirlo al reiniciar.
   OJO: detectar toma TODAS las puertas de abeto del área como puertas falsas.
   Los muros secretos son los bloques "muro_secreto" del mod.
 
 JUGAR:
-  Clic derecho en el pedestal de la llave -> acertijo en pantalla
-  Hay 15 acertijos al azar. Si fallas, esperas 8 segundos.
+  Clic derecho en el pedestal de la llave -> mini juego (memoria, parejas o ritmo)
+  Si fallas (o cierras con ESC), esperas 5 segundos.
+  Los duendes eliminan si te atrapan en el mapa; durante un mini juego estás a salvo (máximo 60 s).
   Hielo agrietado = trampa. Muro con un punto dorado = camino secreto. Algunas puertas son falsas.
-  Con las 3 llaves, clic derecho en el candado de la jaula y entra en la chimenea.
+  Quien lleva una llave hace clic en el candado o en el prisionero. Con las 3 entregadas se abre la chimenea.
 
-Cada jugador consigue sus propias 3 llaves, así 60 pueden jugar a la vez.
+Juego colectivo: hay 3 llaves para todos. Si quien lleva una cae o sale, vuelve a su pedestal.
 Tras reiniciar el servidor hay que volver a generar el laberinto.
 
 VERSION 2: cuenta regresiva de 5 s, barra de clasificados, títulos en pantalla,
@@ -51,3 +50,10 @@ VERSION 7: tutorial, acertijos en pantalla, HUD con flecha, decoración 3D, jaul
 VERSION 8: sin generador (usa tu mapa). Mano que sale del suelo y arrastra al jugador,
 duendes que patrullan todo el mapa, muñecos que solo avanzan si no los miras,
 texturas sombreadas y barra con jugadores restantes.
+
+VERSION 10:
+  /laberinto panel          marca el mapa con botones
+  /laberinto purga 120      segundos de la purga (10 a 900)
+  La purga empieza al entregar la tercera llave. Entra cualquiera, hasta llenar los cupos
+  (/laberinto iniciar <cupos>). Los que quedan fuera caen uno por uno.
+  Animación de inicio, marcador de llaves con caras, menú final y 19 bloques navideños.

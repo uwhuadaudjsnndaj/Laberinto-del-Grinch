@@ -1,0 +1,74 @@
+{
+ "parent": "block/block",
+ "textures": {
+  "c": "laberinto_navidad:block/regalo_verde",
+  "o": "laberinto_navidad:block/oro",
+  "particle": "laberinto_navidad:block/regalo_verde"
+ },
+ "elements": [
+  {
+   "from": [
+    2,
+    0,
+    2
+   ],
+   "to": [
+    14,
+    11,
+    14
+   ],
+   "faces": {
+    "up": {
+     "texture": "#c"
+    },
+    "down": {
+     "texture": "#c"
+    },
+    "north": {
+     "texture": "#c"
+    },
+    "south": {
+     "texture": "#c"
+    },
+    "east": {
+     "texture": "#c"
+    },
+    "west": {
+     "texture": "#c"
+    }
+   }
+  },
+  {
+   "from": [
+    6,
+    11,
+    7
+   ],
+   "to": [
+    10,
+    14,
+    9
+   ],
+   "faces": {
+    "up": {
+     "texture": "#o"
+    },
+    "down": {
+     "texture": "#o"
+    },
+    "north": {
+     "texture": "#o"
+    },
+    "south": {
+     "texture": "#o"
+    },
+    "east": {
+     "texture": "#o"
+    },
+    "west": {
+     "texture": "#o"
+    }
+   }
+  }
+ ]
+}

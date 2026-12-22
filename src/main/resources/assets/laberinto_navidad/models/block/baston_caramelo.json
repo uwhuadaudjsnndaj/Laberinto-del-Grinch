@@ -1,0 +1,7 @@
+{
+ "parent": "block/cube_column",
+ "textures": {
+  "end": "laberinto_navidad:block/baston_tapa",
+  "side": "laberinto_navidad:block/baston_lado"
+ }
+}

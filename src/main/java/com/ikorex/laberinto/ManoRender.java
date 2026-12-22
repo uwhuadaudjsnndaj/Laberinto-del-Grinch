@@ -48,15 +48,15 @@ public class ManoRender extends EntityRenderer<ManoSombra> {
             pila.popPose();
         }
 
-        // tres manos pequenas alrededor que le jalan las piernas
-        for (int i = 0; i < 3; i++) {
-            float local = t - i * 3F;
+        // seis manos pequenas alrededor que le jalan las piernas
+        for (int i = 0; i < 6; i++) {
+            float local = t - i * 2F;
             if (local <= ManoSombra.AVISO + 4) continue;
             float sale = ManoSombra.subida(local - 4F);
             float agarre = ManoSombra.cierre(local - 2F);
             float baja = Math.min(0F, ManoSombra.altura(t));
             pila.pushPose();
-            pila.mulPose(Axis.YP.rotationDegrees(frente + 90F + i * 90F));
+            pila.mulPose(Axis.YP.rotationDegrees(frente + 30F + i * 60F));
             pila.translate(0, baja * 0.8F - (1F - sale) * 1.4F - 0.55F, 0.85F - agarre * 0.4F);
             pila.mulPose(Axis.XP.rotationDegrees(-10F - agarre * 18F + Mth.sin(t * 0.7F + i * 2F) * 8F));
             dibujar(pila, buffer, local, 0.6F, luz);

@@ -1,0 +1,10 @@
+{
+ "purga": {
+  "sounds": [
+   {
+    "name": "laberinto_navidad:purga",
+    "stream": true
+   }
+  ]
+ }
+}

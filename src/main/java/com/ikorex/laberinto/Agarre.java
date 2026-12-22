@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -98,7 +99,12 @@ final class Agarre {
             level.sendParticles(ParticleTypes.REVERSE_PORTAL, x, y + 0.1, z, 8, 0.6, 0.02, 0.6, 0.02);
             return;
         }
-        if (d.t == ManoSombra.AVISO) escombros(level, d, 70, 0.35);
+        if (d.t == ManoSombra.AVISO) {
+            escombros(level, d, 70, 0.35);
+            anillo(level, d, 1.6);
+            p.playNotifySound(SoundEvents.ROOTED_DIRT_BREAK, SoundSource.HOSTILE, 1.5F, 0.5F);
+        }
+        if (d.t == ManoSombra.CERRADA) p.playNotifySound(SoundEvents.WARDEN_ATTACK_IMPACT, SoundSource.HOSTILE, 1F, 0.7F);
         // mientras trepa, el suelo se va rompiendo
         if (d.t < ManoSombra.FUERA && d.t % 7 == 0) escombros(level, d, 25, 0.2);
         if (d.t == ManoSombra.CERRADA) {
@@ -108,7 +114,11 @@ final class Agarre {
         // nieve arrancada en cada tiron hacia abajo
         int porTiron = (ManoSombra.TRAGADO - ManoSombra.TIRON) / 3;
         if (d.t >= ManoSombra.TIRON && d.t < ManoSombra.TRAGADO && (d.t - ManoSombra.TIRON) % porTiron == 0)
+        {
             escombros(level, d, 45, 0.25);
+            anillo(level, d, 1.1);
+            p.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1.6F, 0.8F);
+        }
         if (d.t == ManoSombra.TIRON + porTiron)
             p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 60, 0, false, false));
         if (d.t == ManoSombra.TRAGADO) {
@@ -118,6 +128,15 @@ final class Agarre {
         if (d.t % 2 == 0) {
             escombros(level, d, 6, 0.1);
             level.sendParticles(ParticleTypes.SOUL, x, y + 0.2, z, 1, 0.7, 0.1, 0.7, 0.03);
+        }
+    }
+
+    /** Circulo de fuego de almas alrededor del agujero. */
+    private static void anillo(ServerLevel level, Dato d, double radio) {
+        for (int i = 0; i < 28; i++) {
+            double a = i * Math.PI / 14;
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, d.pos.x + Math.cos(a) * radio, d.pos.y + 0.1,
+                    d.pos.z + Math.sin(a) * radio, 1, 0, 0.05, 0, 0.01);
         }
     }
 
