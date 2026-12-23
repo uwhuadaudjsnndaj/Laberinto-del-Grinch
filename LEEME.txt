@@ -8,7 +8,7 @@ Sin PC potente: sube la carpeta a GitHub y la pestaña Actions compila el .jar.
 
 INSTALAR: pon el .jar en la carpeta mods del SERVIDOR y de CADA jugador (Fabric Loader 0.16 o más nuevo) junto con Fabric API.
 
-USO (operador) - VERSION 8, el mapa ya está construido (el mod no pone ni quita el mapa):
+USO (operador) - VERSION 21, el mapa ya está construido (el mod no pone ni quita el mapa):
   1. Ponte en el centro del mapa y usa:  /laberinto detectar        (radio 64)
      Si el mapa es más grande:           /laberinto detectar 100
   2. Marca lo que falte SOLO con el panel:  /laberinto panel

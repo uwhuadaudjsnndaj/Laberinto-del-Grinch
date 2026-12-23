@@ -1,2 +1,5 @@
 javac.*.args
 laberinto-del-grinch/
+
+build/
+.gradle/
