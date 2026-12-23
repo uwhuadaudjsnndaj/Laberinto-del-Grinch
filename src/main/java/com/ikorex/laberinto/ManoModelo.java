@@ -31,8 +31,23 @@ public class ManoModelo extends HierarchicalModel<ManoSombra> {
                 .addBox(-3F, 12F, 4F, 6, 22, 5), PartPose.ZERO);
         raiz.addOrReplaceChild("palma", CubeListBuilder.create().texOffs(22, 0)
                 .addBox(-6F, 4F, 4F, 12, 9, 4), PartPose.ZERO);
+        // puño blanco de Santa con pompones y cascabel
         raiz.addOrReplaceChild("muneca", CubeListBuilder.create().texOffs(0, 40)
-                .addBox(-4F, 13F, 3F, 8, 3, 7), PartPose.ZERO);
+                .addBox(-5F, 12F, 2F, 10, 5, 9), PartPose.ZERO);
+        for (int i = 0; i < 3; i++) {
+            raiz.addOrReplaceChild("pompon" + i, CubeListBuilder.create().texOffs(40, 40)
+                    .addBox(-1.5F, -1.5F, -1.5F, 3, 3, 3),
+                    PartPose.offsetAndRotation(-4F + i * 4F, 17F, 2F, 0.6F, 0.6F, 0F));
+        }
+        raiz.addOrReplaceChild("cascabel", CubeListBuilder.create().texOffs(40, 48)
+                .addBox(-1F, -1F, -1F, 2, 2, 2), PartPose.offsetAndRotation(0F, 19F, 2F, 0F, 0.7F, 0.7F));
+        // mechones verdes a los lados de la palma
+        for (int i = 0; i < 6; i++) {
+            float lado = i < 3 ? -1F : 1F;
+            raiz.addOrReplaceChild("mechon" + i, CubeListBuilder.create().texOffs(52, 40)
+                    .addBox(-1F, -3F, -0.5F, 2, 3, 1),
+                    PartPose.offsetAndRotation(lado * 5.5F, 7F + (i % 3) * 2.5F, 6F, 0F, 0F, lado * 1.0F));
+        }
         for (int i = 0; i < 4; i++) {
             PartDefinition dedo = raiz.addOrReplaceChild("dedo" + i, CubeListBuilder.create().texOffs(0, 28)
                     .addBox(-1F, -7F, -1.5F, 2, 7, 3), PartPose.offset(-4.5F + i * 3F, 4F, 6F));

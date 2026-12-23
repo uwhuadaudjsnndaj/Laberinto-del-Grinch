@@ -9,17 +9,18 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
-/** Menu final: podio, lista de sobrevivientes y quienes consiguieron las llaves. */
+/** Menu final: podio, sobrevivientes, eliminados y quienes consiguieron las llaves. */
 final class Resultados extends Screen {
-    private final List<String> llaveros, ganadores;
+    private final List<String> llaveros, ganadores, caidos;
     private final int puesto, eliminados;
     private final long inicio = Estilo.ahora();
     private int pagina;
 
-    Resultados(List<String> textos, int puesto, int eliminados) {
+    Resultados(List<String> textos, int puesto, int eliminados, int escaparon) {
         super(Component.literal("Resultados"));
         llaveros = textos.subList(0, 3);
-        ganadores = textos.subList(3, textos.size());
+        ganadores = textos.subList(3, 3 + escaparon);
+        caidos = textos.subList(3 + escaparon, textos.size());
         this.puesto = puesto;
         this.eliminados = eliminados;
     }
@@ -38,7 +39,7 @@ final class Resultados extends Screen {
     }
 
     private int paginas() {
-        return Math.max(1, (ganadores.size() - 3 + 7) / 8);
+        return Math.max(1, (Math.max(ganadores.size() - 3, caidos.size()) + 3) / 4);
     }
 
     @Override
@@ -66,15 +67,18 @@ final class Resultados extends Screen {
         }
         if (ganadores.isEmpty()) g.drawCenteredString(font, "§7Nadie logró escapar", cx, y + 86, Estilo.BLANCO);
 
-        // resto de sobrevivientes, 8 por pagina
-        for (int k = 0; k < 8; k++) {
-            int i = 3 + pagina * 8 + k;
-            if (i >= ganadores.size()) break;
-            int lx = x + 12 + (k % 2) * 148, ly = y + 132 + (k / 2) * 13;
-            g.drawString(font, "§7" + (i + 1) + ".", lx, ly + 1, Estilo.BLANCO);
-            Estilo.cabeza(g, ganadores.get(i), lx + 22, ly, 9);
-            g.drawString(font, ganadores.get(i), lx + 36, ly + 1, Estilo.BLANCO);
+        // izquierda: resto de sobrevivientes; derecha: los que murieron (4 por pagina cada uno)
+        g.drawString(font, "§a§l✔ Escaparon", x + 12, y + 131, Estilo.BLANCO);
+        g.drawString(font, "§c§l☠ Murieron", x + 162, y + 131, Estilo.BLANCO);
+        g.fill(x + 154, y + 131, x + 155, y + 184, 0x60FFCD2D);
+        for (int k = 0; k < 4; k++) {
+            int ly = y + 142 + k * 11;
+            int i = 3 + pagina * 4 + k;
+            if (i < ganadores.size()) fila(g, "§7" + (i + 1) + ".", ganadores.get(i), x + 12, ly, "§f");
+            int m = pagina * 4 + k;
+            if (m < caidos.size()) fila(g, "§4✖", caidos.get(m), x + 162, ly, "§c");
         }
+        if (caidos.isEmpty()) g.drawString(font, "§7Nadie murió", x + 162, y + 142, Estilo.BLANCO);
 
         g.fill(x + 12, y + 186, x + 298, y + 187, 0x60FFCD2D);
         for (int i = 0; i < 3; i++) {
@@ -87,6 +91,12 @@ final class Resultados extends Screen {
         if (paginas() > 1)
             Estilo.boton(g, x + 220, y + 209, 78, 18, "Más " + (pagina + 1) + "/" + paginas(),
                     Estilo.dentro(mx, my, x + 220, y + 209, 78, 18));
+    }
+
+    private void fila(GuiGraphics g, String marca, String nombre, int x, int y, String color) {
+        g.drawString(font, marca, x, y + 1, Estilo.BLANCO);
+        Estilo.cabeza(g, nombre, x + 20, y, 9);
+        g.drawString(font, color + font.plainSubstrByWidth(nombre, 100), x + 33, y + 1, Estilo.BLANCO);
     }
 
     @Override

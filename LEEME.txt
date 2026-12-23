@@ -17,9 +17,10 @@ USO (operador) - VERSION 8, el mapa ya está construido (el mod no pone ni quita
      /laberinto marcar trampa | puertafalsa | secreto
      /laberinto borrar <nombre>
   3. /laberinto mapa        revisa que todo esté listo
-     /laberinto iniciar     (30 cupos)   /laberinto iniciar 15
+     /laberinto iniciar     (pasan 2 de 3)   /laberinto iniciar 15
      /laberinto detener
   Opciones:
+     /laberinto mobs auto                segun los jugadores, al azar (por defecto)
      /laberinto mobs 3 2                 3 duendes y 2 muñecos
   Se guarda en la carpeta del mundo: no hay que repetirlo al reiniciar.
   OJO: detectar toma TODAS las puertas de abeto del área como puertas falsas.

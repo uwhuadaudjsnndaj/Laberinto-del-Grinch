@@ -2,6 +2,7 @@ package com.ikorex.laberinto;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -14,6 +15,8 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+
+import org.joml.Vector3f;
 
 import java.util.*;
 
@@ -28,6 +31,13 @@ final class Agarre {
     }
 
     private static final Map<UUID, Dato> activos = new HashMap<>();
+    private static final DustParticleOptions ROJO = new DustParticleOptions(new Vector3f(0.85F, 0.08F, 0.12F), 1.5F);
+    private static final DustParticleOptions VERDE = new DustParticleOptions(new Vector3f(0.20F, 0.70F, 0.20F), 1.5F);
+    private static final DustParticleOptions BLANCO = new DustParticleOptions(new Vector3f(1F, 1F, 1F), 1.5F);
+
+    static int cuantos() {
+        return activos.size();
+    }
 
     static boolean agarrado(UUID id) {
         return activos.containsKey(id);
@@ -96,7 +106,7 @@ final class Agarre {
         double x = d.pos.x, y = d.pos.y, z = d.pos.z;
         if (d.t < ManoSombra.AVISO) {
             // aviso: el suelo se oscurece y algo late debajo
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL, x, y + 0.1, z, 8, 0.6, 0.02, 0.6, 0.02);
+            level.sendParticles(ParticleTypes.SNOWFLAKE, x, y + 0.1, z, 8, 0.6, 0.02, 0.6, 0.02);
             return;
         }
         if (d.t == ManoSombra.AVISO) {
@@ -108,8 +118,8 @@ final class Agarre {
         // mientras trepa, el suelo se va rompiendo
         if (d.t < ManoSombra.FUERA && d.t % 7 == 0) escombros(level, d, 25, 0.2);
         if (d.t == ManoSombra.CERRADA) {
-            level.sendParticles(ParticleTypes.SCULK_SOUL, x, y + 1, z, 12, 0.3, 0.4, 0.3, 0.05);
-            level.sendParticles(ParticleTypes.SQUID_INK, x, y + 1, z, 25, 0.2, 0.3, 0.2, 0.15);
+            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, x, y + 1, z, 12, 0.3, 0.4, 0.3, 0.05);
+            level.sendParticles(ParticleTypes.SNOWFLAKE, x, y + 1, z, 25, 0.2, 0.3, 0.2, 0.15);
         }
         // nieve arrancada en cada tiron hacia abajo
         int porTiron = (ManoSombra.TRAGADO - ManoSombra.TIRON) / 3;
@@ -127,15 +137,15 @@ final class Agarre {
         }
         if (d.t % 2 == 0) {
             escombros(level, d, 6, 0.1);
-            level.sendParticles(ParticleTypes.SOUL, x, y + 0.2, z, 1, 0.7, 0.1, 0.7, 0.03);
+            level.sendParticles(d.t % 4 == 0 ? ROJO : VERDE, x, y + 0.3, z, 2, 0.7, 0.2, 0.7, 0.03);
         }
     }
 
-    /** Circulo de fuego de almas alrededor del agujero. */
+    /** Anillo de bastón de caramelo alrededor del agujero. */
     private static void anillo(ServerLevel level, Dato d, double radio) {
         for (int i = 0; i < 28; i++) {
             double a = i * Math.PI / 14;
-            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, d.pos.x + Math.cos(a) * radio, d.pos.y + 0.1,
+            level.sendParticles(i % 2 == 0 ? ROJO : BLANCO, d.pos.x + Math.cos(a) * radio, d.pos.y + 0.1,
                     d.pos.z + Math.sin(a) * radio, 1, 0, 0.05, 0, 0.01);
         }
     }

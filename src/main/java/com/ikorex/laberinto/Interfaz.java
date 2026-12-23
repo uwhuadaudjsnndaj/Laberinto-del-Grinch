@@ -50,7 +50,7 @@ public class Interfaz {
         } else if (m.tipo() == Red.FINAL) {
             hud = null;
             Avisos.limpiar();
-            mc.setScreen(new Resultados(m.textos(), m.numeros().get(0), m.numeros().get(1)));
+            mc.setScreen(new Resultados(m.textos(), m.numeros().get(0), m.numeros().get(1), m.numeros().get(2)));
         } else if (m.tipo() == Red.CERRAR) {
             if (mc.screen instanceof MiniJuego) mc.setScreen(null);
         } else if (m.tipo() == Red.JUEGO) {

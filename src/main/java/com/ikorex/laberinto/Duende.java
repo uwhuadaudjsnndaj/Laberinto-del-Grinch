@@ -43,12 +43,12 @@ public class Duende extends PathfinderMob {
 
     @Override
     protected void registerGoals() {
-        goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.2, false));
+        goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.35, false));
         goalSelector.addGoal(2, new Patrullar());
         goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 10.0F));
         goalSelector.addGoal(4, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 5, true, false,
-                e -> e instanceof ServerPlayer p && Juego.cazable(p) && p.distanceToSqr(this) < 196));
+                e -> e instanceof ServerPlayer p && Juego.cazable(p) && p.distanceToSqr(this) < 324));
     }
 
     private class Patrullar extends Goal {
@@ -77,7 +77,7 @@ public class Duende extends PathfinderMob {
     protected void customServerAiStep() {
         super.customServerAiStep();
         if (getTarget() instanceof ServerPlayer p) {
-            if (!Juego.cazable(p) || p.distanceToSqr(this) > 400) {
+            if (!Juego.cazable(p) || p.distanceToSqr(this) > 784) {
                 setTarget(null);
             } else if (visto != p) {
                 // aviso al verte

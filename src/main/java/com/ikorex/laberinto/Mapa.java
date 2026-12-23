@@ -31,6 +31,7 @@ public class Mapa {
     final Set<BlockPos> puertasFalsas = new HashSet<>();
     final Set<BlockPos> secretos = new HashSet<>();
     int duendes = 2, munecos = 2;
+    boolean mobsAuto = true; // cantidad segun los jugadores
     boolean atraparElimina = false;
 
     Mapa(ServerLevel level) {
@@ -160,6 +161,7 @@ public class Mapa {
         p.setProperty("puertas", texto(puertasFalsas));
         p.setProperty("secretos", texto(secretos));
         p.setProperty("duendes", String.valueOf(duendes));
+        p.setProperty("mobsAuto", String.valueOf(mobsAuto));
         p.setProperty("munecos", String.valueOf(munecos));
         p.setProperty("atraparElimina", String.valueOf(atraparElimina));
         try (Writer w = Files.newBufferedWriter(archivo(level.getServer()), StandardCharsets.UTF_8)) {
@@ -194,6 +196,7 @@ public class Mapa {
         m.trampas.addAll(posiciones(p, "trampas"));
         m.puertasFalsas.addAll(posiciones(p, "puertas"));
         m.secretos.addAll(posiciones(p, "secretos"));
+        m.mobsAuto = Boolean.parseBoolean(p.getProperty("mobsAuto", "true"));
         m.duendes = Integer.parseInt(p.getProperty("duendes", "2"));
         m.munecos = Integer.parseInt(p.getProperty("munecos", "2"));
         m.atraparElimina = Boolean.parseBoolean(p.getProperty("atraparElimina", "false"));

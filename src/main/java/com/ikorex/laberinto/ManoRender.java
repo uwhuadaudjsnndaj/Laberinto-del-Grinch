@@ -41,7 +41,7 @@ public class ManoRender extends EntityRenderer<ManoSombra> {
             float temblor = Mth.sin(t * 2.6F) * 0.04F * ManoSombra.forcejeo(t);
             pila.pushPose();
             pila.translate(temblor,
-                    ManoSombra.altura(t) - (1F - ManoSombra.subida(t)) * 2.4F - 0.5F, 0);
+                    ManoSombra.altura(t) - (1F - ManoSombra.subida(t)) * 2.4F - 0.2F, 0);
             pila.mulPose(Axis.YP.rotationDegrees(frente));
             pila.mulPose(Axis.XP.rotationDegrees(acecho * 22F));
             dibujar(pila, buffer, t, 1.25F, luz);
@@ -73,9 +73,9 @@ public class ManoRender extends EntityRenderer<ManoSombra> {
         modelo.renderToBuffer(pila, buffer.getBuffer(BRILLO), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
     }
 
-    /** Circulo de sombra que gira y late sobre el suelo. */
+    /** Circulo de bastones de caramelo que gira y late sobre el suelo. */
     private void charco(PoseStack pila, MultiBufferSource buffer, float t, int luz) {
-        float radio = ManoSombra.charco(t) * (1.35F + Mth.sin(t * 0.45F) * 0.08F);
+        float radio = ManoSombra.charco(t) * (1.75F + Mth.sin(t * 0.45F) * 0.08F);
         if (radio <= 0.01F) return;
         pila.pushPose();
         pila.translate(0, 0.02F, 0);

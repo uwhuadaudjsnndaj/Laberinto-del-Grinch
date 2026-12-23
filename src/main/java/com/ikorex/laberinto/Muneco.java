@@ -13,11 +13,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-/** Solo se mueve cuando nadie lo esta mirando. Si te toca, te congela. */
+/** Solo se mueve cuando nadie lo esta mirando. Si te toca, quedas eliminado. */
 public class Muneco extends Duende {
     private static final EntityDataAccessor<Boolean> MIRADO =
             SynchedEntityData.defineId(Muneco.class, EntityDataSerializers.BOOLEAN);
-    private int listo;
 
     public Muneco(EntityType<? extends PathfinderMob> tipo, Level level) {
         super(tipo, level);
@@ -70,9 +69,8 @@ public class Muneco extends Duende {
 
     @Override
     public boolean doHurtTarget(Entity objetivo) {
-        if (!mirado() && objetivo instanceof ServerPlayer p && tickCount >= listo) {
-            listo = tickCount + 160;
-            Juego.congelado(p);
+        if (!mirado() && objetivo instanceof ServerPlayer p) {
+            Juego.atrapado(p);
             setTarget(null);
         }
         return true;

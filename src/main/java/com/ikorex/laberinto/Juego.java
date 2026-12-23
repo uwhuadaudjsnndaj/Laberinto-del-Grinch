@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -85,6 +86,7 @@ public class Juego {
     private static final SoundEvent SONIDO_PURGA = SoundEvent.createVariableRangeEvent(
             ResourceLocation.fromNamespaceAndPath("laberinto_navidad", "purga"));
     private static int eliminados;
+    private static final List<String> caidos = new ArrayList<>();
     private static final List<long[]> forzados = new ArrayList<>();
     private static boolean activo;
     private static int cupos = 30;
@@ -151,15 +153,40 @@ public class Juego {
         particulas(ParticleTypes.LARGE_SMOKE, p, 60);
     }
 
+    /** Punto al azar de todo el mapa, lejos de los jugadores y de los otros mobs. */
+    private static BlockPos puntoAleatorio(Set<BlockPos> usados) {
+        List<BlockPos> puntos = new ArrayList<>(lab.inicios);
+        Collections.shuffle(puntos);
+        // si el mapa es pequeño, se va permitiendo menos distancia
+        for (int lejos = 14; lejos >= 6; lejos -= 4) {
+            int minimo = lejos * lejos;
+            for (BlockPos b : puntos) {
+                if (usados.stream().anyMatch(u -> u.distSqr(b) < minimo)) continue;
+                if (lab.level.players().stream().anyMatch(p -> jugadores.contains(p.getUUID())
+                        && p.distanceToSqr(Vec3.atBottomCenterOf(b)) < minimo)) continue;
+                return b;
+            }
+        }
+        return puntoLejano(usados);
+    }
+
     private static void soltarDuendes() {
+        int duendes = lab.duendes, munecos = lab.munecos;
+        if (lab.mobsAuto) {
+            // 1 duende cada 5 jugadores y 1 muñeco cada 8, con tope para no saturar
+            int n = Math.max(1, jugadores.size());
+            int espacio = Math.max(1, lab.inicios.size() / 6);
+            duendes = Math.min(Math.min((n + 4) / 5, 10), espacio);
+            munecos = Math.min(Math.min((n + 7) / 8, 8), espacio);
+        }
         Set<BlockPos> usados = new HashSet<>();
-        for (int i = 0; i < lab.duendes; i++) {
-            BlockPos p = i < lab.duendesEn.size() ? lab.duendesEn.get(i) : puntoLejano(usados);
+        for (int i = 0; i < duendes; i++) {
+            BlockPos p = !lab.mobsAuto && i < lab.duendesEn.size() ? lab.duendesEn.get(i) : puntoAleatorio(usados);
             usados.add(p);
             soltar(new Duende(LaberintoMod.DUENDE, lab.level), p, "§2Duende Gruñón");
         }
-        for (int i = 0; i < lab.munecos; i++) {
-            BlockPos p = i < lab.munecosEn.size() ? lab.munecosEn.get(i) : puntoLejano(usados);
+        for (int i = 0; i < munecos; i++) {
+            BlockPos p = !lab.mobsAuto && i < lab.munecosEn.size() ? lab.munecosEn.get(i) : puntoAleatorio(usados);
             usados.add(p);
             soltar(new Muneco(LaberintoMod.MUNECO, lab.level), p, "§bMuñeco Gruñón");
         }
@@ -228,16 +255,22 @@ public class Juego {
                 .then(borrar)
                 .then(Commands.literal("mapa").requires(s -> s.hasPermission(2)).executes(c -> revisar(c.getSource())))
                 .then(Commands.literal("mobs").requires(s -> s.hasPermission(2))
+                        .then(Commands.literal("auto").executes(c -> {
+                            Mapa m = mapa(c.getSource());
+                            m.mobsAuto = true;
+                            return guardar(c.getSource(), m, "Mobs automáticos según los jugadores");
+                        }))
                         .then(Commands.argument("duendes", IntegerArgumentType.integer(0, 12))
                                 .then(Commands.argument("munecos", IntegerArgumentType.integer(0, 12))
                                         .executes(c -> {
                                             Mapa m = mapa(c.getSource());
                                             m.duendes = IntegerArgumentType.getInteger(c, "duendes");
                                             m.munecos = IntegerArgumentType.getInteger(c, "munecos");
+                                            m.mobsAuto = false;
                                             return guardar(c.getSource(), m, "Duendes: " + m.duendes + ", muñecos: " + m.munecos);
                                         }))))
                 .then(Commands.literal("iniciar").requires(s -> s.hasPermission(2))
-                        .executes(c -> iniciar(c.getSource(), 30))
+                        .executes(c -> iniciar(c.getSource(), 0))
                         .then(Commands.argument("cupos", IntegerArgumentType.integer(1, 200))
                                 .executes(c -> iniciar(c.getSource(), IntegerArgumentType.getInteger(c, "cupos")))))
                 .then(Commands.literal("detener").requires(s -> s.hasPermission(2)).executes(c -> {
@@ -378,6 +411,10 @@ public class Juego {
             s.sendFailure(Component.literal("No hay jugadores en supervivencia o aventura."));
             return 0;
         }
+        if (n == 0) n = (lista.size() * 2 + 2) / 3; // sin numero: pasan 2 de cada 3 (60 -> 40)
+        // en pacifico los mobs no pueden atacar jugadores
+        if (m.level.getDifficulty() == Difficulty.PEACEFUL) m.level.getServer().setDifficulty(Difficulty.EASY, true);
+        final int total = n;
         activo = true;
         esperando = true;
         limite = ticks + 300; // la partida empieza 15 s despues de mostrar el tutorial
@@ -415,7 +452,7 @@ public class Juego {
             p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 2000, 7));
             Red.enviar(p, Red.TUTORIAL, List.of(), List.of());
         });
-        s.sendSuccess(() -> Component.literal("Evento iniciado con " + lista.size() + " jugadores, " + n + " cupos."), true);
+        s.sendSuccess(() -> Component.literal("Evento iniciado con " + lista.size() + " jugadores, " + total + " cupos."), true);
         return 1;
     }
 
@@ -489,6 +526,7 @@ public class Juego {
         clasificados.clear();
         Agarre.limpiar();
         eliminados = 0;
+        caidos.clear();
         if (lab != null) forzados.forEach(c -> lab.level.setChunkForced((int) c[0], (int) c[1], false));
         forzados.clear();
         inicioJuego.clear();
@@ -525,6 +563,14 @@ public class Juego {
 
     static void atrapado(ServerPlayer p) {
         if (!cazable(p)) return;
+        // ya cayeron todos los que sobraban: los mobs solo asustan y frenan
+        if (jugadores.size() - Agarre.cuantos() + clasificados.size() <= cupos) {
+            if (!p.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)) {
+                p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 2));
+                titulo(p, "§2§l¡Te atraparon!", "§fEsta vez te salvaste, ¡corre!");
+            }
+            return;
+        }
         sonido(p.blockPosition(), SoundEvents.WITCH_CELEBRATE);
         Agarre.iniciar(p, true);
     }
@@ -545,6 +591,7 @@ public class Juego {
         devolver(p.getUUID());
         abierto.remove(p.getUUID());
         eliminados++;
+        caidos.add(p.getGameProfile().getName());
         mirones.add(p.getUUID());
         quitarLlaves(p);
         p.setGameMode(GameType.SPECTATOR);
@@ -696,7 +743,8 @@ public class Juego {
             // 3 portadores de llaves y despues los clasificados en orden
             List<String> textos = new ArrayList<>(Arrays.asList(portador));
             textos.addAll(clasificados);
-            Red.enviar(p, Red.FINAL, textos, List.of(puesto, eliminados));
+            textos.addAll(caidos);
+            Red.enviar(p, Red.FINAL, textos, List.of(puesto, eliminados, clasificados.size()));
         }
         sonido(lab.chimenea, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE);
         terminar();
@@ -847,6 +895,7 @@ public class Juego {
             if (p == null) {
                 jugadores.remove(id);
                 eliminados++;
+                server.getProfileCache().get(id).ifPresent(perfil -> caidos.add(perfil.getName()));
                 continue;
             }
             p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
