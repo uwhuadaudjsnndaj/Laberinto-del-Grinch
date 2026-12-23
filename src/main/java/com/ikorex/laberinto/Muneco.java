@@ -30,6 +30,11 @@ public class Muneco extends Duende {
         datos.define(MIRADO, false);
     }
 
+    @Override
+    protected boolean puedeEmbestir() {
+        return false;
+    }
+
     public boolean mirado() {
         return entityData.get(MIRADO);
     }

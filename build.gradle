@@ -2,7 +2,7 @@ plugins {
     id 'fabric-loom' version '1.8-SNAPSHOT'
 }
 group = 'com.ikorex.laberinto'
-version = '18.0.0'
+version = '19.0.0'
 base { archivesName = 'laberinto-del-grunon-fabric-1.21.1' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 

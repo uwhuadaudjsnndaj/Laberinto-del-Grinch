@@ -2,6 +2,10 @@ package com.ikorex.laberinto;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -26,6 +30,10 @@ import java.util.EnumSet;
 
 /** Perseguidor: recorre todo el mapa, te ve, grita y corre; si te atrapa sale la mano. */
 public class Duende extends PathfinderMob {
+    private static final EntityDataAccessor<Boolean> PREPARA =
+            SynchedEntityData.defineId(Duende.class, EntityDataSerializers.BOOLEAN);
+    private int salto, descanso;
+    private Vec3 ultimaVez;
     private Entity visto;
     private Vec3 anterior;
 
@@ -40,6 +48,48 @@ public class Duende extends PathfinderMob {
                 .add(Attributes.MOVEMENT_SPEED, 0.26)
                 .add(Attributes.FOLLOW_RANGE, 32)
                 .add(Attributes.ATTACK_DAMAGE, 1);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder datos) {
+        super.defineSynchedData(datos);
+        datos.define(PREPARA, false);
+    }
+
+    /** Agachado, a punto de embestir. */
+    public boolean preparando() {
+        return entityData.get(PREPARA);
+    }
+
+    protected boolean puedeEmbestir() {
+        return true;
+    }
+
+    /** Aviso de medio segundo y salto hacia el jugador: da tiempo a esquivar. */
+    private void embestir() {
+        if (!puedeEmbestir()) return;
+        LivingEntity t = getTarget();
+        if (salto > 0) {
+            getNavigation().stop();
+            if (--salto == 0) {
+                entityData.set(PREPARA, false);
+                if (t != null) {
+                    Vec3 hacia = t.position().subtract(position()).normalize();
+                    setDeltaMovement(hacia.x * 0.85, 0.32, hacia.z * 0.85);
+                    hasImpulse = true;
+                    playSound(SoundEvents.VEX_CHARGE, 1.2F, 1.3F);
+                }
+            }
+            return;
+        }
+        if (descanso > 0) {
+            descanso--;
+        } else if (t != null && onGround() && distanceToSqr(t) > 12 && distanceToSqr(t) < 64 && hasLineOfSight(t)) {
+            salto = 12;
+            descanso = 120;
+            entityData.set(PREPARA, true);
+            playSound(SoundEvents.WITCH_CELEBRATE, 1.2F, 1.6F);
+        }
     }
 
     @Override
@@ -84,6 +134,14 @@ public class Duende extends PathfinderMob {
     protected void customServerAiStep() {
         super.customServerAiStep();
         animar();
+        embestir();
+        // si te pierde de vista, va a mirar donde te vio por ultima vez
+        if (getTarget() != null) {
+            ultimaVez = getTarget().position();
+        } else if (ultimaVez != null) {
+            getNavigation().moveTo(ultimaVez.x, ultimaVez.y, ultimaVez.z, 1.0);
+            ultimaVez = null;
+        }
         if (getTarget() instanceof ServerPlayer p) {
             if (!Juego.cazable(p) || p.distanceToSqr(this) > 784) {
                 setTarget(null);
@@ -135,6 +193,8 @@ public class Duende extends PathfinderMob {
     public boolean doHurtTarget(Entity objetivo) {
         if (objetivo instanceof ServerPlayer p) {
             Juego.atrapado(p);
+            playSound(SoundEvents.WITCH_CELEBRATE, 1.4F, 1.3F); // se burla
+            ultimaVez = null;
             setTarget(null);
         }
         return true;

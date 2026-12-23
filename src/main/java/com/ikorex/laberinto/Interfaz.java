@@ -44,7 +44,8 @@ public class Interfaz {
         } else if (m.tipo() == Red.TUTORIAL) {
             mc.setScreen(new Tutorial());
         } else if (m.tipo() == Red.PANEL) {
-            mc.setScreen(new Panel(m.numeros()));
+            if (mc.screen instanceof Panel abierto) abierto.actualizar(m.numeros(), m.textos());
+            else mc.setScreen(new Panel(m.numeros(), m.textos()));
         } else if (m.tipo() == Red.INTRO) {
             mc.setScreen(null);
             Avisos.limpiar();

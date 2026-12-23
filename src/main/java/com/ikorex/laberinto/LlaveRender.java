@@ -13,6 +13,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public class LlaveRender extends EntityRenderer<LlaveFlotante> {
     public LlaveRender(EntityRendererProvider.Context c) {
@@ -46,6 +47,16 @@ public class LlaveRender extends EntityRenderer<LlaveFlotante> {
         pila.scale(escala, escala, escala);
         dibujar(llave, e, pila, buffer);
         pila.popPose();
+        ItemStack copo = new ItemStack(Items.SNOWBALL);
+        for (int i = 0; i < 4; i++) {
+            float ang = t * 0.09F + i * Mth.HALF_PI;
+            pila.pushPose();
+            pila.translate(Mth.cos(ang) * 0.8F, 0.4F + Mth.sin(ang * 2F) * 0.25F, Mth.sin(ang) * 0.8F);
+            pila.mulPose(Axis.YP.rotationDegrees(t * 9F));
+            pila.scale(0.25F, 0.25F, 0.25F);
+            dibujar(copo, e, pila, buffer);
+            pila.popPose();
+        }
         super.render(e, yaw, parcial, pila, buffer, luz);
     }
 

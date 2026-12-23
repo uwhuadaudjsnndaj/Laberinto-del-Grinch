@@ -17,7 +17,7 @@ public class Red {
     /** Estilos de aviso. */
     public static final int GRANDE = 0, NOTA = 1, PELIGRO = 2, LATERAL = 3, PODIO = 4;
     /** Acciones que manda el cliente. */
-    public static final int LISTO = 0, RESULTADO = 1;
+    public static final int LISTO = 0, RESULTADO = 1, MARCAR = 2, BORRAR = 3, DETECTAR = 4;
 
     public record Respuesta(int accion, int valor) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<Respuesta> CANAL = new CustomPacketPayload.Type<>(

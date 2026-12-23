@@ -60,7 +60,7 @@ import net.minecraft.world.phys.HitResult;
 import java.util.*;
 
 public class Juego {
-    private static final int JUEGOS = 5;
+    private static final int JUEGOS = 6;
     private static final Map<UUID, Integer> abierto = new HashMap<>();
     private static final Map<UUID, Integer> bloqueo = new HashMap<>();
     private static final Set<UUID> listos = new HashSet<>();
@@ -232,22 +232,12 @@ public class Juego {
     }
 
     // ---------- comandos ----------
-    private static final List<String> PUNTOS = List.of("pedestal1", "pedestal2", "pedestal3", "prisionero",
-            "candado", "chimenea", "inicio", "duende", "muneco", "trampa", "puertafalsa", "secreto");
-
     private void comandos(CommandDispatcher<CommandSourceStack> dispatcher) {
-        var marcar = Commands.literal("marcar").requires(s -> s.hasPermission(2));
-        var borrar = Commands.literal("borrar").requires(s -> s.hasPermission(2));
-        for (String punto : PUNTOS) {
-            marcar.then(Commands.literal(punto).executes(c -> marcar(c.getSource(), punto)));
-            borrar.then(Commands.literal(punto).executes(c -> borrar(c.getSource(), punto)));
-        }
         dispatcher.register(Commands.literal("laberinto")
                 .then(Commands.literal("detectar").requires(s -> s.hasPermission(2))
                         .executes(c -> detectar(c.getSource(), 64))
                         .then(Commands.argument("radio", IntegerArgumentType.integer(10, 150))
                                 .executes(c -> detectar(c.getSource(), IntegerArgumentType.getInteger(c, "radio")))))
-                .then(marcar)
                 .then(Commands.literal("panel").requires(s -> s.hasPermission(2)).executes(c -> panel(c.getSource())))
                 .then(Commands.literal("purga").requires(s -> s.hasPermission(2))
                         .then(Commands.argument("segundos", IntegerArgumentType.integer(10, 900))
@@ -274,7 +264,6 @@ public class Juego {
                                     lista.forEach(Staff::vestir);
                                     return lista.size();
                                 })))
-                .then(borrar)
                 .then(Commands.literal("mapa").requires(s -> s.hasPermission(2)).executes(c -> revisar(c.getSource())))
                 .then(Commands.literal("mobs").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("auto").executes(c -> {
@@ -316,24 +305,118 @@ public class Juego {
         return 1;
     }
 
-    /** Abre el panel de marcado con el estado actual del mapa. */
+    // ---------- panel: la unica forma de marcar el mapa ----------
+    /** Mismo orden que los botones del panel. */
+    private static final String[] PUNTOS = {"Pedestal 1", "Pedestal 2", "Pedestal 3", "Candado", "Prisionero",
+            "Chimenea", "Inicio", "Duende", "Muñeco", "Trampa", "Puerta falsa", "Secreto"};
+
+    /** Abre el panel con el estado actual del mapa. */
     private static int panel(CommandSourceStack s) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayer p = s.getPlayerOrException();
-        Mapa m = mapa(s);
-        Red.enviar(p, Red.PANEL, List.of(), List.of(
+        mapa(s);
+        enviarPanel(p, "§7Bloques: míralos. Lugares: párate encima.");
+        return 1;
+    }
+
+    private static void enviarPanel(ServerPlayer p, String mensaje) {
+        Mapa m = lab;
+        List<String> falta = m.faltan();
+        String estado = falta.isEmpty() ? "§a¡Listo para iniciar!" : "§eFalta: " + String.join(", ", falta);
+        Red.enviar(p, Red.PANEL, List.of(mensaje, estado), List.of(
                 m.pedestal[0] != null ? 1 : 0, m.pedestal[1] != null ? 1 : 0, m.pedestal[2] != null ? 1 : 0,
                 m.candado != null ? 1 : 0, m.prision != null ? 1 : 0, m.chimenea != null ? 1 : 0,
                 m.inicios.size(), m.duendesEn.size(), m.munecosEn.size(), m.trampas.size(),
                 m.puertasFalsas.size(), m.secretos.size()));
-        return 1;
+    }
+
+    /** Un clic en el panel. */
+    private static void accionPanel(ServerPlayer p, int accion, int valor) {
+        if (!p.hasPermissions(2)) return;
+        if (lab == null) lab = Mapa.cargar(p.serverLevel());
+        String mensaje;
+        if (activo) {
+            enviarPanel(p, "§cHay un evento en curso: pulsa Detener antes de cambiar el mapa.");
+            return;
+        }
+        if (accion == Red.DETECTAR) {
+            terminar();
+            lab.level = p.serverLevel();
+            lab.detectar(p.blockPosition(), 64);
+            mensaje = "§aDetectado. Puntos de inicio: " + lab.inicios.size();
+        } else if (valor < 0 || valor >= PUNTOS.length) {
+            return;
+        } else if (accion == Red.BORRAR) {
+            borrar(valor);
+            mensaje = "§eBorrado: " + PUNTOS[valor];
+        } else if (lab.level != p.serverLevel() && lab.pedestal[0] != null) {
+            mensaje = "§cEl mapa marcado está en otra dimensión. Borra esas marcas primero.";
+        } else {
+            lab.level = p.serverLevel();
+            mensaje = marcar(p, valor);
+        }
+        if (!lab.guardar()) mensaje = "§cNo se pudo guardar en la carpeta del mundo.";
+        enviarPanel(p, mensaje);
+    }
+
+    private static String marcar(ServerPlayer p, int punto) {
+        ServerLevel level = p.serverLevel();
+        BlockPos mira = p.pick(12, 0, false) instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK
+                ? h.getBlockPos() : null;
+        // si esta volando, el punto se baja hasta el suelo
+        BlockPos pies = p.blockPosition();
+        for (int i = 0; i < 10 && level.getBlockState(pies.below()).getCollisionShape(level, pies.below()).isEmpty(); i++)
+            pies = pies.below();
+        boolean deBloque = punto <= 3 || punto >= 9;
+        if (deBloque && mira == null) return "§cMira un bloque (a menos de 12) y vuelve a intentarlo.";
+        if (punto <= 2) {
+            BlockPos sitio = colocarPedestal(level, mira);
+            for (int i = 0; i < 3; i++)
+                if (i != punto && sitio.equals(lab.pedestal[i])) return "§cEse bloque ya es el " + PUNTOS[i] + ".";
+            lab.pedestal[punto] = sitio;
+        }
+        switch (punto) {
+            case 3 -> lab.candado = mira;
+            case 4 -> lab.prision = pies;
+            case 5 -> lab.chimenea = pies;
+            case 6 -> lab.inicios.add(pies);
+            case 7 -> lab.duendesEn.add(pies);
+            case 8 -> lab.munecosEn.add(pies);
+            case 9 -> lab.trampas.add(mira.above());
+            case 10 -> {
+                lab.puertasFalsas.add(mira);
+                BlockState puerta = level.getBlockState(mira);
+                if (puerta.getBlock() instanceof DoorBlock)
+                    lab.puertasFalsas.add(puerta.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER
+                            ? mira.above() : mira.below());
+            }
+            case 11 -> lab.secretos.add(mira);
+            default -> {
+            }
+        }
+        return "§aMarcado: " + PUNTOS[punto];
+    }
+
+    private static void borrar(int punto) {
+        switch (punto) {
+            case 0, 1, 2 -> lab.pedestal[punto] = null;
+            case 3 -> lab.candado = null;
+            case 4 -> lab.prision = null;
+            case 5 -> lab.chimenea = null;
+            case 6 -> lab.inicios.clear();
+            case 7 -> lab.duendesEn.clear();
+            case 8 -> lab.munecosEn.clear();
+            case 9 -> lab.trampas.clear();
+            case 10 -> lab.puertasFalsas.clear();
+            default -> lab.secretos.clear();
+        }
     }
 
     /** Si se miro el suelo o una pared, pone un pedestal encima; si ya es un pedestal o trono, lo respeta. */
     private static BlockPos colocarPedestal(ServerLevel level, BlockPos mira) {
         BlockState e = level.getBlockState(mira);
-        if (e.is(Navidad.PEDESTAL) || !e.isCollisionShapeFullBlock(level, mira)) return mira;
+        if (Mapa.esPedestal(e) || !e.isCollisionShapeFullBlock(level, mira)) return mira;
         BlockPos arriba = mira.above();
-        if (level.getBlockState(arriba).is(Navidad.PEDESTAL)) return arriba;
+        if (Mapa.esPedestal(level.getBlockState(arriba))) return arriba;
         if (!level.getBlockState(arriba).canBeReplaced()) return mira;
         level.setBlock(arriba, Navidad.PEDESTAL.defaultBlockState(), 3);
         return arriba;
@@ -361,71 +444,21 @@ public class Juego {
             s.sendSuccess(() -> Component.literal("§aMapa listo. Usa /laberinto iniciar"), false);
             return 1;
         }
-        s.sendFailure(Component.literal("Falta marcar: " + String.join(", ", f) + " (/laberinto marcar <nombre>)"));
+        s.sendFailure(Component.literal("Falta marcar en /laberinto panel: " + String.join(", ", f)));
         return 0;
-    }
-
-    private static int marcar(CommandSourceStack s, String punto) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ServerPlayer p = s.getPlayerOrException();
-        Mapa m = mapa(s);
-        m.level = s.getLevel();
-        BlockPos pies = p.blockPosition();
-        BlockPos mira = p.pick(8, 0, false) instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK
-                ? h.getBlockPos() : null;
-        boolean deBloque = punto.startsWith("pedestal") || punto.equals("candado") || punto.equals("trampa")
-                || punto.equals("puertafalsa") || punto.equals("secreto");
-        if (deBloque && mira == null) {
-            s.sendFailure(Component.literal("Mira el bloque (a menos de 8 bloques) y repite el comando."));
-            return 0;
-        }
-        switch (punto) {
-            case "pedestal1" -> m.pedestal[0] = colocarPedestal(s.getLevel(), mira);
-            case "pedestal2" -> m.pedestal[1] = colocarPedestal(s.getLevel(), mira);
-            case "pedestal3" -> m.pedestal[2] = colocarPedestal(s.getLevel(), mira);
-            case "candado" -> m.candado = mira;
-            case "prisionero" -> m.prision = pies;
-            case "chimenea" -> m.chimenea = pies;
-            case "inicio" -> m.inicios.add(pies);
-            case "duende" -> m.duendesEn.add(pies);
-            case "muneco" -> m.munecosEn.add(pies);
-            case "trampa" -> m.trampas.add(mira.above());
-            case "secreto" -> m.secretos.add(mira);
-            default -> {
-                m.puertasFalsas.add(mira);
-                if (m.level.getBlockState(mira).getBlock() instanceof DoorBlock) {
-                    m.puertasFalsas.add(m.level.getBlockState(mira).getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER
-                            ? mira.above() : mira.below());
-                }
-            }
-        }
-        return guardar(s, m, "§aMarcado: " + punto);
-    }
-
-    private static int borrar(CommandSourceStack s, String punto) {
-        Mapa m = mapa(s);
-        switch (punto) {
-            case "pedestal1" -> m.pedestal[0] = null;
-            case "pedestal2" -> m.pedestal[1] = null;
-            case "pedestal3" -> m.pedestal[2] = null;
-            case "candado" -> m.candado = null;
-            case "prisionero" -> m.prision = null;
-            case "chimenea" -> m.chimenea = null;
-            case "inicio" -> m.inicios.clear();
-            case "duende" -> m.duendesEn.clear();
-            case "muneco" -> m.munecosEn.clear();
-            case "trampa" -> m.trampas.clear();
-            case "secreto" -> m.secretos.clear();
-            default -> m.puertasFalsas.clear();
-        }
-        return guardar(s, m, "Borrado: " + punto);
     }
 
     private static int iniciar(CommandSourceStack s, int n) {
         terminar();
         Mapa m = mapa(s);
-        if (!m.faltan().isEmpty()) {
-            s.sendFailure(Component.literal("Usa primero /laberinto detectar (dentro del mapa)."));
-            return revisar(s);
+        if (!m.faltan().isEmpty()) return revisar(s);
+        if (m.inicios.isEmpty()) {
+            m.buscarInicios(100);
+            if (m.inicios.isEmpty()) {
+                s.sendFailure(Component.literal("No encontré pasillos cerca de los pedestales. Marca puntos de Inicio en el panel."));
+                return 0;
+            }
+            m.guardar();
         }
         List<ServerPlayer> lista = m.level.getServer().getPlayerList().getPlayers().stream()
                 .filter(p -> !p.isCreative() && !p.isSpectator()).toList();
@@ -439,7 +472,7 @@ public class Juego {
         final int total = n;
         activo = true;
         esperando = true;
-        limite = ticks + 300; // la partida empieza 15 s despues de mostrar el tutorial
+        limite = ticks + 500; // la partida empieza 25 s despues de mostrar el tutorial
         cupos = n;
         orden.addAll(llaves());
         Collections.shuffle(orden);
@@ -685,6 +718,10 @@ public class Juego {
     }
 
     private static void respuesta(ServerPlayer p, int accion, int valor) {
+        if (accion == Red.MARCAR || accion == Red.BORRAR || accion == Red.DETECTAR) {
+            accionPanel(p, accion, valor);
+            return;
+        }
         UUID id = p.getUUID();
         if (!activo || !jugadores.contains(id)) return;
         if (accion == Red.LISTO) {
@@ -700,11 +737,11 @@ public class Juego {
         if (valor != 1 || ticks - inicioJuego.getOrDefault(id, ticks) < 40) {
             bloqueo.put(id, ticks + 100);
             sonido(p.blockPosition(), SoundEvents.WITCH_CELEBRATE);
-            titulo(p, "§c✘ Fallaste", "§fInténtalo de nuevo en 5 segundos");
+            titulo(p, "§c✘ Fallaste", "§7El pedestal se enfría 5 segundos");
             return;
         }
         if (tomadas.contains(i)) {
-            msg(p, "§eOtro jugador llegó primero");
+            msg(p, "§eOtro jugador llegó primero. ¡Busca otro pedestal!");
             return;
         }
         Item llave = orden.get(i);
@@ -725,7 +762,7 @@ public class Juego {
                 msg(o, "§e" + p.getGameProfile().getName() + " consiguió la llave antes");
             }
         }
-        titulo(p, "§6✦ ¡Tienes una llave! ✦", "§fLlévala con el prisionero");
+        titulo(p, "§6✦ ¡Tienes una llave! ✦", "§fSigue la flecha hasta el prisionero");
         anunciar("§6✦ §f" + p.getGameProfile().getName() + " §7encontró una llave");
         sonido(p.blockPosition(), SoundEvents.PLAYER_LEVELUP);
         animarLlave(p, color);
@@ -805,7 +842,7 @@ public class Juego {
             sonido(pos, SoundEvents.CHEST_LOCKED);
             particulas(ParticleTypes.SMOKE, pos, 20);
             p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 50, 0));
-            msg(p, "§c¡Puerta falsa!");
+            msg(p, "§c✘ Puerta falsa: aquí no hay salida");
         } else {
             // abre la seccion tocada (hasta 2 bloques alrededor) durante 5 segundos
             for (BlockPos s : lab.secretos) {
@@ -1041,7 +1078,7 @@ public class Juego {
         if (cuenta > 0) {
             if (--cuenta == 0) {
                 soltarDuendes();
-                anunciar("§c⚠ §fLos duendes están sueltos");
+                anunciar("§c⚠ §fLos duendes despertaron. ¡Cuidado!");
                 llavesTotal = llavesQueda = llavesSegundos * 20;
                 for (ServerPlayer p : lab.level.players())
                     if (jugadores.contains(p.getUUID()))
@@ -1083,7 +1120,7 @@ public class Juego {
                 if (!jugadores.contains(p.getUUID())) continue;
                 if (entidades.stream().anyMatch(en -> en.getClass() == Duende.class && en.distanceToSqr(p) < 100)) {
                     p.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1F, 1F);
-                    Red.aviso(p, Red.PELIGRO, 2, "§c⚠ Un duende está cerca ⚠");
+                    Red.aviso(p, Red.PELIGRO, 2, "§c⚠ Oyes cascabeles muy cerca ⚠");
                 }
             }
         }
@@ -1119,7 +1156,7 @@ public class Juego {
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 3));
                 sonido(pos, SoundEvents.GLASS_BREAK);
                 particulas(ParticleTypes.SNOWFLAKE, pos, 40);
-                msg(p, "§b¡Trampa de hielo!");
+                msg(p, "§b❄ ¡Hielo agrietado! Vas más lento");
             }
             if (abierta && !ejecutando && clasificados.size() < cupos && pos.equals(lab.chimenea)) {
                 escapar(p);

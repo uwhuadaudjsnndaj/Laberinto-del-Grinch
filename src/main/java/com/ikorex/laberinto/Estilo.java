@@ -46,11 +46,23 @@ final class Estilo {
             int ny = y + 24 + (int) ((i * 31 + t * (0.4F + i % 3 * 0.2F)) % (alto - 27));
             g.fill(nx, ny, nx + 1, ny + 1, 0x70FFFFFF);
         }
+        // cinta de baston de caramelo y esquinas con adornos
+        int corre = (int) (ahora() / 90L % 12L);
+        for (int i = -12 + corre; i < ancho; i += 12) {
+            int de = Math.max(0, i), a = Math.min(ancho, i + 6);
+            if (a > de) g.fill(x + de, y + alto - 2, x + a, y + alto, ROJO);
+        }
+        for (int i = 0; i < 4; i++) {
+            int cx = i % 2 == 0 ? x - 5 : x + ancho - 1, cy = i < 2 ? y - 5 : y + alto - 1;
+            caja(g, cx, cy, 6, 6, BLANCO, i % 3 == 0 ? ROJO : VERDE);
+        }
         g.drawCenteredString(Minecraft.getInstance().font, titulo, x + ancho / 2, y + 7, BLANCO);
     }
 
     static void boton(GuiGraphics g, int x, int y, int ancho, int alto, String texto, boolean encima) {
+        if (encima) g.fill(x - 1, y - 1, x + ancho + 1, y + alto + 1, 0x60FFCD2D);
         caja(g, x, y, ancho, alto, encima ? BLANCO : ORO, encima ? 0xFFB8273F : 0xFF7A0F1E);
+        g.fill(x + 3, y + 2, x + ancho - 3, y + 4, 0x30FFFFFF);
         g.drawCenteredString(Minecraft.getInstance().font, texto, x + ancho / 2, y + (alto - 8) / 2, BLANCO);
     }
 

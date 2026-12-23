@@ -25,9 +25,9 @@ public class LaberintoMod implements ModInitializer {
     public static final SoundEvent SONIDO_MANO = Registry.register(BuiltInRegistries.SOUND_EVENT, id("mano"),
             SoundEvent.createVariableRangeEvent(id("mano")));
 
-    public static final Item LLAVE_ROJA = llave("llave_roja");
-    public static final Item LLAVE_VERDE = llave("llave_verde");
-    public static final Item LLAVE_DORADA = llave("llave_dorada");
+    public static final Item LLAVE_ROJA = llave("llave_roja", "§cForjada con brasas de la chimenea");
+    public static final Item LLAVE_VERDE = llave("llave_verde", "§aTallada en el pino más viejo");
+    public static final Item LLAVE_DORADA = llave("llave_dorada", "§6Cayó de la estrella del árbol");
 
     public static final EntityType<Duende> DUENDE = entidad("duende",
             EntityType.Builder.of(Duende::new, MobCategory.MISC).sized(0.7F, 1.6F));
@@ -72,9 +72,9 @@ public class LaberintoMod implements ModInitializer {
         return Registry.register(BuiltInRegistries.BLOCK, id(nombre), new Block(pieza ? props.noOcclusion() : props));
     }
 
-    private static Item llave(String nombre) {
+    private static Item llave(String nombre, String lema) {
         return Registry.register(BuiltInRegistries.ITEM, id(nombre),
-                new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+                new LlaveItem(new Item.Properties().stacksTo(1).rarity(Rarity.RARE), lema));
     }
 
     private static <T extends Entity> EntityType<T> entidad(String nombre, EntityType.Builder<T> tipo) {

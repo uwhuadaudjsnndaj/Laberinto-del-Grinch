@@ -11,14 +11,15 @@ INSTALAR: pon el .jar en la carpeta mods del SERVIDOR y de CADA jugador (Fabric 
 USO (operador) - VERSION 8, el mapa ya está construido (el mod no pone ni quita el mapa):
   1. Ponte en el centro del mapa y usa:  /laberinto detectar        (radio 64)
      Si el mapa es más grande:           /laberinto detectar 100
-  2. Si dice que falta algo, márcalo (para bloques: míralo; para lugares: párate encima):
-     /laberinto marcar pedestal1 | pedestal2 | pedestal3 | candado
-     /laberinto marcar prisionero | chimenea | inicio | duende | muneco
-     /laberinto marcar trampa | puertafalsa | secreto
-     /laberinto borrar <nombre>
+  2. Marca lo que falte SOLO con el panel:  /laberinto panel
+     Obligatorio: Pedestal 1, 2 y 3, Candado, Prisionero y Chimenea.
+     Lo demás es opcional (los puntos de inicio se calculan solos).
+     Para bloques: míralos antes de hacer clic. Para lugares: párate encima.
+     El botón "Modo" cambia entre marcar y borrar.
   3. /laberinto mapa        revisa que todo esté listo
      /laberinto iniciar     (pasan 2 de 3)   /laberinto iniciar 15
      /laberinto detener
+  Detectar solo completa lo que falta; nunca borra lo que marcaste.
   Opciones:
      /laberinto mobs auto                segun los jugadores, al azar (por defecto)
      /laberinto mobs 3 2                 3 duendes y 2 muñecos
@@ -34,7 +35,7 @@ JUGAR:
   Quien lleva una llave hace clic en el candado o en el prisionero. Con las 3 entregadas se abre la chimenea.
 
 Juego colectivo: hay 3 llaves para todos. Si quien lleva una cae o sale, vuelve a su pedestal.
-Tras reiniciar el servidor hay que volver a generar el laberinto.
+Las marcas se guardan y siguen ahí al reiniciar.
 
 VERSION 2: cuenta regresiva de 5 s, barra de clasificados, títulos en pantalla,
 espirales de partículas, nieve, latido de aviso y animaciones de los personajes.
@@ -64,3 +65,7 @@ Luego la purga da 2 minutos para entrar a la chimenea (/laberinto purga 120). Co
 bordes rojos, rayos y anillos en la purga, animaciones de duendes y muñecos, menú final animado.
 Ahora hay 5 mini juegos (nuevos: Luces del árbol y Atrapa regalos) y 7 bloques nuevos en la pestaña Laberinto Navidad.
 Uniforme del staff: /laberinto staff (tú) o /laberinto staff <jugadores>.
+
+VERSION 19: mini juego nuevo (¿Dónde está la llave?), barra de tiempo y efectos en los juegos, teclas 1-4 en Memoria,
+menús con cinta navideña y ayudas en el panel, duendes que embisten avisando y recuerdan dónde te vieron,
+copos girando en las llaves, texturas nuevas y descripción en las llaves, textos renovados.

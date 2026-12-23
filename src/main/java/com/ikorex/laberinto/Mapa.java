@@ -38,36 +38,32 @@ public class Mapa {
         this.level = level;
     }
 
-    /** Lo que falta para poder iniciar (vacio si esta todo listo). */
+    /** Lo obligatorio que falta para iniciar. Los inicios se calculan solos si no se marcan. */
     List<String> faltan() {
         List<String> f = new ArrayList<>();
-        for (int i = 0; i < 3; i++) if (pedestal[i] == null) f.add("pedestal" + (i + 1));
-        if (prision == null) f.add("prisionero");
-        if (candado == null) f.add("candado");
-        if (chimenea == null) f.add("chimenea");
-        if (inicios.isEmpty()) f.add("inicio");
+        for (int i = 0; i < 3; i++) if (pedestal[i] == null) f.add("Pedestal " + (i + 1));
+        if (candado == null) f.add("Candado");
+        if (prision == null) f.add("Prisionero");
+        if (chimenea == null) f.add("Chimenea");
         return f;
     }
 
-    /** Busca en un cuadrado alrededor los bloques del mod que ya estan puestos. */
+    static boolean esPedestal(BlockState s) {
+        return s.is(LaberintoMod.PEDESTAL) || s.is(Navidad.PEDESTAL);
+    }
+
+    /** Busca los bloques del mod alrededor. Solo completa lo que falta: nunca borra lo ya marcado. */
     void detectar(BlockPos centro, int radio) {
-        Arrays.fill(pedestal, null);
-        prision = candado = chimenea = null;
-        inicios.clear();
-        trampas.clear();
-        puertasFalsas.clear();
-        secretos.clear();
-        int n = 0;
         for (BlockPos p : BlockPos.betweenClosed(centro.offset(-radio, -10, -radio), centro.offset(radio, 14, radio))) {
             if (!level.hasChunkAt(p)) level.getChunkAt(p);
             BlockState s = level.getBlockState(p);
             if (s.isAir()) continue;
-            if (s.is(LaberintoMod.PEDESTAL)) {
-                if (n < 3) pedestal[n++] = p.immutable();
+            if (esPedestal(s)) {
+                agregarPedestal(p.immutable());
             } else if (s.is(LaberintoMod.CANDADO)) {
-                candado = p.immutable();
+                if (candado == null) candado = p.immutable();
             } else if (s.is(Blocks.MAGENTA_GLAZED_TERRACOTTA)) {
-                chimenea = p.above().immutable();
+                if (chimenea == null) chimenea = p.above().immutable();
             } else if (s.is(LaberintoMod.HIELO_TRAMPA)) {
                 trampas.add(p.above().immutable());
             } else if (s.is(LaberintoMod.MURO_SECRETO)) {
@@ -77,8 +73,18 @@ public class Mapa {
             }
         }
         // la jaula original tiene el candado al sur del prisionero y un bloque arriba
-        if (candado != null) prision = candado.relative(Direction.NORTH).below();
-        buscarInicios(radio);
+        if (candado != null && prision == null) prision = candado.relative(Direction.NORTH).below();
+        if (inicios.isEmpty()) buscarInicios(radio);
+    }
+
+    private void agregarPedestal(BlockPos p) {
+        for (BlockPos ya : pedestal) if (p.equals(ya)) return;
+        for (int i = 0; i < 3; i++) {
+            if (pedestal[i] == null) {
+                pedestal[i] = p;
+                return;
+            }
+        }
     }
 
     private boolean libre(BlockPos p) {
@@ -89,16 +95,23 @@ public class Mapa {
         return libre(p) && libre(p.above()) && !libre(p.below());
     }
 
-    /** Recorre los pasillos desde un pedestal y reparte puntos de aparicion. */
-    private void buscarInicios(int radio) {
-        BlockPos base = pedestal[0];
-        if (base == null) return;
+    /** Recorre los pasillos desde los pedestales y reparte puntos de aparicion. */
+    void buscarInicios(int radio) {
         Deque<BlockPos> cola = new ArrayDeque<>();
         Set<BlockPos> visto = new HashSet<>();
-        for (Direction d : Direction.Plane.HORIZONTAL) {
-            BlockPos v = base.relative(d);
-            if (pisable(v) && visto.add(v)) cola.add(v);
+        BlockPos base = null;
+        // el pedestal puede estar sobre un trono: se busca suelo alrededor y algo mas abajo
+        for (BlockPos ped : pedestal) {
+            if (ped == null) continue;
+            if (base == null) base = ped;
+            for (int bajo = 0; bajo <= 2; bajo++)
+                for (int lejos = 1; lejos <= 3; lejos++)
+                    for (Direction d : Direction.Plane.HORIZONTAL) {
+                        BlockPos v = ped.below(bajo).relative(d, lejos);
+                        if (pisable(v) && visto.add(v)) cola.add(v);
+                    }
         }
+        if (base == null) return;
         List<BlockPos> celdas = new ArrayList<>();
         while (!cola.isEmpty() && visto.size() < 30000) {
             BlockPos p = cola.poll();
@@ -110,16 +123,23 @@ public class Mapa {
             }
         }
         Collections.shuffle(celdas);
+        repartir(celdas, true, 8, 5);
+        // pasillos estrechos o mapa pequeño: se piden menos condiciones
+        if (inicios.size() < 4) repartir(celdas, false, 4, 3);
+        if (inicios.isEmpty()) repartir(celdas, false, 0, 1);
+    }
+
+    private void repartir(List<BlockPos> celdas, boolean soloAnchos, int lejosDeMetas, int separacion) {
         List<BlockPos> evitar = new ArrayList<>(Arrays.asList(pedestal));
         evitar.add(prision);
         evitar.add(chimenea);
         for (BlockPos c : celdas) {
             if (inicios.size() >= 80) break;
-            // solo en medio del pasillo, lejos de metas y trampas
-            if (!pisable(c.north()) || !pisable(c.south()) || !pisable(c.east()) || !pisable(c.west())) continue;
+            if (soloAnchos && (!pisable(c.north()) || !pisable(c.south())
+                    || !pisable(c.east()) || !pisable(c.west()))) continue;
             if (trampas.contains(c)) continue;
-            if (evitar.stream().anyMatch(e -> e != null && e.closerThan(c, 8))) continue;
-            if (inicios.stream().anyMatch(e -> e.closerThan(c, 5))) continue;
+            if (evitar.stream().anyMatch(e -> e != null && e.closerThan(c, lejosDeMetas))) continue;
+            if (inicios.stream().anyMatch(e -> e.closerThan(c, separacion))) continue;
             inicios.add(c);
         }
     }

@@ -185,5 +185,15 @@ public class DuendeModelo extends HierarchicalModel<Duende> {
         }
         brazo_der.xRot -= golpe * 1.4F;
         brazo_izq.xRot -= golpe * 1.4F;
+        if (e.preparando()) {
+            // agachado y con los brazos atras antes de saltar
+            cabeza.y += 2.5F;
+            cuerpo.y += 2F;
+            brazo_der.y += 2F;
+            brazo_izq.y += 2F;
+            cuerpo.xRot = 0.5F;
+            brazo_der.xRot = 1.1F;
+            brazo_izq.xRot = 1.1F;
+        }
     }
 }
