@@ -86,6 +86,7 @@ public class Cliente implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        StaffRender.registrar();
         EntityModelLayerRegistry.registerModelLayer(CAPA_MUNECO, MunecoModelo::capa);
         EntityModelLayerRegistry.registerModelLayer(CAPA_PRISIONERO, PrisioneroModelo::capa);
         EntityModelLayerRegistry.registerModelLayer(CAPA_DUENDE, DuendeModelo::capa);

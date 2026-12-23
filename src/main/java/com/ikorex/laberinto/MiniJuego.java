@@ -24,7 +24,13 @@ abstract class MiniJuego extends Screen {
 
     static MiniJuego crear(int cual, long semilla) {
         Random azar = new Random(semilla);
-        return cual == 0 ? new Memoria(azar) : cual == 1 ? new Parejas(azar) : new Ritmo(azar);
+        return switch (cual) {
+            case 0 -> new Memoria(azar);
+            case 1 -> new Parejas(azar);
+            case 2 -> new Ritmo(azar);
+            case 3 -> new Luces(azar);
+            default -> new Atrapa(azar);
+        };
     }
 
     protected int x() {
@@ -66,6 +72,14 @@ abstract class MiniJuego extends Screen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float parcial) {
         renderBackground(g, mx, my, parcial);
+        g.pose().pushPose();
+        // entra con un rebote; si fallas, la ventana tiembla
+        float e = Math.min(1F, (reloj + parcial) / 6F);
+        float escala = 0.6F + 0.4F * e + (float) Math.sin(e * Math.PI) * 0.08F;
+        float temblor = terminado() && !gano ? (float) Math.sin(Estilo.ahora() / 22D) * 4F : 0F;
+        g.pose().translate(width / 2F + temblor, height / 2F, 0);
+        g.pose().scale(escala, escala, 1F);
+        g.pose().translate(-width / 2F, -height / 2F, 0);
         Estilo.panel(g, x(), y(), 250, 200, "§6§l✦ " + title.getString() + " ✦");
         g.drawCenteredString(font, "§7" + ayuda(), width / 2, y() + 30, Estilo.BLANCO);
         dibujar(g, mx, my, parcial);
@@ -75,7 +89,23 @@ abstract class MiniJuego extends Screen {
             Estilo.caja(g, width / 2 - 70, y() + 88, 140, 26, Estilo.BLANCO, gano ? 0xF01E8449 : 0xF09B1B30);
             g.drawCenteredString(font, gano ? "§l¡SUPERADO!" : "§lFALLASTE", width / 2, y() + 97, Estilo.BLANCO);
             g.pose().popPose();
+            if (gano) confeti(g, parcial);
         }
+        g.pose().popPose();
+    }
+
+    private void confeti(GuiGraphics g, float parcial) {
+        float t = reloj + parcial - (cerrarEn - 20);
+        int[] colores = {Estilo.ORO, Estilo.ROJO, Estilo.VERDE, Estilo.BLANCO};
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 320);
+        for (int i = 0; i < 60; i++) {
+            double a = i * 2.39996, v = 3 + i % 7;
+            int px = width / 2 + (int) (Math.cos(a) * v * t);
+            int py = y() + 100 + (int) (Math.sin(a) * v * t + 0.25F * t * t);
+            g.fill(px, py, px + 3, py + 3, colores[i % 4]);
+        }
+        g.pose().popPose();
     }
 
     /** Si se cierra sin terminar (ESC), cuenta como fallo y se pierde la proteccion. */
@@ -238,6 +268,123 @@ abstract class MiniJuego extends Screen {
                 return true;
             }
             return false;
+        }
+    }
+
+    /** Enciende las 9 luces del arbol: cada clic cambia una luz y sus vecinas. */
+    private static final class Luces extends MiniJuego {
+        private static final int LIMITE = 20 * 60;
+        private final boolean[] on = new boolean[9];
+
+        Luces(Random azar) {
+            super("LUCES DEL ÁRBOL");
+            Arrays.fill(on, true);
+            List<Integer> celdas = new ArrayList<>(List.of(0, 1, 2, 3, 4, 5, 6, 7, 8));
+            Collections.shuffle(celdas, azar);
+            for (int i = 0; i < 4; i++) cambiar(celdas.get(i));
+        }
+
+        private void cambiar(int c) {
+            for (int i = 0; i < 9; i++)
+                if (Math.abs(i % 3 - c % 3) + Math.abs(i / 3 - c / 3) <= 1) on[i] = !on[i];
+        }
+
+        @Override
+        protected void avanzar() {
+            if (reloj >= LIMITE) terminar(false);
+        }
+
+        @Override
+        protected String ayuda() {
+            return reloj < 40 ? "Prepárate..." : "Enciende todas · " + Math.max(0, (LIMITE - reloj) / 20) + " s";
+        }
+
+        private int px(int i) {
+            return width / 2 - 70 + (i % 3) * 48;
+        }
+
+        private int py(int i) {
+            return y() + 46 + (i / 3) * 48;
+        }
+
+        @Override
+        protected void dibujar(GuiGraphics g, int mx, int my, float parcial) {
+            int[] colores = {0xFFD7263D, 0xFF2ECC71, 0xFF3498DB};
+            for (int i = 0; i < 9; i++) {
+                boolean encima = Estilo.dentro(mx, my, px(i), py(i), 44, 44);
+                float brillo = 0.8F + 0.2F * (float) Math.sin(Estilo.ahora() / 180D + i);
+                Estilo.caja(g, px(i), py(i), 44, 44, encima ? Estilo.BLANCO : Estilo.ORO,
+                        on[i] ? Estilo.alfa(colores[(i % 3 + i / 3) % 3], brillo) : 0xFF1A1F2B);
+                g.drawCenteredString(font, on[i] ? "§f§l✦" : "§8✧", px(i) + 22, py(i) + 18, Estilo.BLANCO);
+            }
+        }
+
+        @Override
+        public boolean mouseClicked(double mx, double my, int boton) {
+            if (terminado() || reloj < 40) return false;
+            for (int i = 0; i < 9; i++) {
+                if (!Estilo.dentro(mx, my, px(i), py(i), 44, 44)) continue;
+                cambiar(i);
+                Estilo.sonar(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8F + i * 0.08F);
+                boolean todas = true;
+                for (boolean b : on) todas &= b;
+                if (todas) terminar(true);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /** Mueve el saco con el raton: atrapa 8 regalos sin recibir 3 carbones. */
+    private static final class Atrapa extends MiniJuego {
+        private final Random azar;
+        private final List<float[]> cosas = new ArrayList<>(); // x, y, carbon
+        private int regalos, golpes, saco = 125;
+
+        Atrapa(Random azar) {
+            super("ATRAPA REGALOS");
+            this.azar = azar;
+        }
+
+        @Override
+        protected void avanzar() {
+            if (reloj % 12 == 0)
+                cosas.add(new float[]{20 + azar.nextInt(210), 48, azar.nextInt(4) == 0 ? 1 : 0});
+            for (Iterator<float[]> it = cosas.iterator(); it.hasNext(); ) {
+                float[] c = it.next();
+                c[1] += 4F;
+                if (c[1] >= 166 && c[1] < 176 && Math.abs(c[0] - saco) < 22) {
+                    it.remove();
+                    if (c[2] == 1) {
+                        golpes++;
+                        Estilo.sonar(SoundEvents.VILLAGER_NO, 1.2F);
+                    } else {
+                        regalos++;
+                        Estilo.sonar(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8F + regalos * 0.1F);
+                    }
+                } else if (c[1] > 182) {
+                    it.remove();
+                }
+            }
+            if (golpes >= 3) terminar(false);
+            else if (regalos >= 8) terminar(true);
+        }
+
+        @Override
+        protected String ayuda() {
+            return "Regalos " + regalos + "/8 · Carbón " + golpes + "/3";
+        }
+
+        @Override
+        protected void dibujar(GuiGraphics g, int mx, int my, float parcial) {
+            saco = Math.max(24, Math.min(226, mx - x()));
+            for (float[] c : cosas) {
+                int px = x() + (int) c[0], py = y() + (int) (c[1] + (terminado() ? 0 : parcial * 4F));
+                g.renderItem(new ItemStack(c[2] == 1 ? Items.COAL : Items.CHEST), px - 8, Math.min(py, y() + 180) - 8);
+            }
+            int sx = x() + saco, sy = y() + 172;
+            Estilo.caja(g, sx - 20, sy, 40, 18, Estilo.ORO, 0xFF9B1B30);
+            g.drawCenteredString(font, "§6❄", sx, sy + 5, Estilo.BLANCO);
         }
     }
 

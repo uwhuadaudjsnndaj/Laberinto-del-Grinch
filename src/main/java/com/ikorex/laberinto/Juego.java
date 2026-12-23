@@ -60,7 +60,7 @@ import net.minecraft.world.phys.HitResult;
 import java.util.*;
 
 public class Juego {
-    private static final int JUEGOS = 3;
+    private static final int JUEGOS = 5;
     private static final Map<UUID, Integer> abierto = new HashMap<>();
     private static final Map<UUID, Integer> bloqueo = new HashMap<>();
     private static final Set<UUID> listos = new HashSet<>();
@@ -80,6 +80,10 @@ public class Juego {
     // purga: empieza cuando se abre la chimenea
     private static int purgaSegundos = 120;
     private static int purgaTotal, purgaQueda, siguiente;
+    // reloj de las llaves: si llega a 0 antes de abrir la chimenea, todos caen
+    private static int llavesSegundos = 300;
+    private static int llavesTotal, llavesQueda;
+    private static boolean sinTiempo;
     private static boolean ejecutando;
     private static final Deque<UUID> condenados = new ArrayDeque<>();
     private static final Set<UUID> mirones = new HashSet<>();
@@ -251,6 +255,24 @@ public class Juego {
                                     purgaSegundos = IntegerArgumentType.getInteger(c, "segundos");
                                     c.getSource().sendSuccess(() -> Component.literal("La purga durará " + purgaSegundos + " s"), true);
                                     return 1;
+                                })))
+                .then(Commands.literal("llaves").requires(s -> s.hasPermission(2))
+                        .then(Commands.argument("segundos", IntegerArgumentType.integer(30, 1800))
+                                .executes(c -> {
+                                    llavesSegundos = IntegerArgumentType.getInteger(c, "segundos");
+                                    c.getSource().sendSuccess(() -> Component.literal("Tiempo para las llaves: " + llavesSegundos + " s"), true);
+                                    return 1;
+                                })))
+                .then(Commands.literal("staff").requires(s -> s.hasPermission(2))
+                        .executes(c -> {
+                            Staff.vestir(c.getSource().getPlayerOrException());
+                            return 1;
+                        })
+                        .then(Commands.argument("jugadores", net.minecraft.commands.arguments.EntityArgument.players())
+                                .executes(c -> {
+                                    var lista = net.minecraft.commands.arguments.EntityArgument.getPlayers(c, "jugadores");
+                                    lista.forEach(Staff::vestir);
+                                    return lista.size();
                                 })))
                 .then(borrar)
                 .then(Commands.literal("mapa").requires(s -> s.hasPermission(2)).executes(c -> revisar(c.getSource())))
@@ -506,6 +528,8 @@ public class Juego {
         esperando = false;
         ejecutando = false;
         purgaTotal = purgaQueda = 0;
+        llavesTotal = llavesQueda = 0;
+        sinTiempo = false;
         condenados.clear();
         mirones.clear();
         tomadas.clear();
@@ -874,19 +898,10 @@ public class Juego {
             }
             if (purgaQueda > 0) return;
             // se acabo el tiempo: nadie mas escapa y la mano va por ellos uno por uno
-            ejecutando = true;
-            siguiente = ticks + 40;
-            condenados.addAll(jugadores);
-            sirena();
-            for (ServerPlayer p : lab.level.players())
-                if (jugadores.contains(p.getUUID())) {
-                    abierto.remove(p.getUUID());
-                    p.closeContainer();
-                    p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20 * 600, 7));
-                    titulo(p, "§4§lSE CERRÓ LA CHIMENEA", "§7Ya no hay salida");
-                }
+            condenar("§4§lSE CERRÓ LA CHIMENEA", "§7Ya no hay salida");
             return;
         }
+        animarPurga(server);
         if (ticks < siguiente) return;
         while (!condenados.isEmpty()) {
             UUID id = condenados.poll();
@@ -900,6 +915,7 @@ public class Juego {
             }
             p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
             mirar(server, p);
+            rayo(p.position());
             anunciar("§4☠ §fLa mano viene por §c" + p.getGameProfile().getName());
             Agarre.iniciar(p, true);
             // con pocos jugadores se ve cada animacion completa; con muchos se acelera
@@ -908,6 +924,70 @@ public class Juego {
             return;
         }
         revisarFinal();
+    }
+
+    private static String reloj(int segundos) {
+        return String.format("%d:%02d", segundos / 60, segundos % 60);
+    }
+
+    private static void tickLlaves() {
+        llavesQueda--;
+        if (llavesQueda % 20 != 0) return;
+        int s = llavesQueda / 20;
+        if (s == 0) {
+            sinTiempo = true;
+            purgaTotal = 1;
+            purgaQueda = 0;
+            condenar("§4§l⌛ SE ACABÓ EL TIEMPO", "§7No consiguieron las llaves");
+            enviarHud();
+            return;
+        }
+        if (s == 60 || s == 30 || s <= 10)
+            for (ServerPlayer p : lab.level.players())
+                if (jugadores.contains(p.getUUID())) {
+                    titulo(p, "§c§l" + reloj(s), "§f¡Las llaves!");
+                    p.playNotifySound(SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.MASTER, 1F, s <= 10 ? 1.2F : 0.6F);
+                }
+    }
+
+    /** Nadie mas se salva: la mano va por los que quedan, uno por uno. */
+    private static void condenar(String grande, String chico) {
+        ejecutando = true;
+        siguiente = ticks + 40;
+        condenados.addAll(jugadores);
+        sirena();
+        for (ServerPlayer p : lab.level.players())
+            if (jugadores.contains(p.getUUID())) {
+                abierto.remove(p.getUUID());
+                p.closeContainer();
+                Red.enviar(p, Red.CERRAR, List.of(), List.of());
+                p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20 * 600, 7));
+                titulo(p, grande, chico);
+            }
+    }
+
+    /** Rayo solo visual: no quema ni hace daño. */
+    private static void rayo(Vec3 donde) {
+        var r = EntityType.LIGHTNING_BOLT.create(lab.level);
+        if (r == null) return;
+        r.moveTo(donde.x, donde.y, donde.z);
+        r.setVisualOnly(true);
+        lab.level.addFreshEntity(r);
+    }
+
+    /** Anillos rojos que giran alrededor de cada condenado y brasas que suben. */
+    private static void animarPurga(MinecraftServer server) {
+        if (ticks % 8 != 0) return;
+        DustParticleOptions rojo = new DustParticleOptions(new Vector3f(0.8F, 0.02F, 0.05F), 1.5F);
+        for (UUID id : condenados) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p == null || !jugadores.contains(id)) continue;
+            for (int i = 0; i < 2; i++) {
+                double a = ticks * 0.15 + i * Math.PI;
+                punto(rojo, p.getX() + Math.cos(a) * 1.1, p.getY() + 0.1 + (ticks % 36) / 18.0, p.getZ() + Math.sin(a) * 1.1);
+            }
+            punto(ParticleTypes.SOUL_FIRE_FLAME, p.getX(), p.getY() + 0.1, p.getZ());
+        }
     }
 
     /** Los que ya estan de espectadores miran a la siguiente victima. */
@@ -934,6 +1014,10 @@ public class Juego {
         if (!abiertos.isEmpty() && ticks >= cerrarEn) cerrarSecretos();
         if (!activo) return;
 
+        if (llavesQueda > 0 && !abierta) {
+            tickLlaves();
+        }
+
         if (purgaTotal > 0) {
             tickPurga(server);
             if (!activo) return;
@@ -958,6 +1042,10 @@ public class Juego {
             if (--cuenta == 0) {
                 soltarDuendes();
                 anunciar("§c⚠ §fLos duendes están sueltos");
+                llavesTotal = llavesQueda = llavesSegundos * 20;
+                for (ServerPlayer p : lab.level.players())
+                    if (jugadores.contains(p.getUUID()))
+                        titulo(p, "§6§l⏳ " + reloj(llavesSegundos), "§fConsigan y entreguen las 3 llaves");
             }
         }
 
@@ -1052,7 +1140,8 @@ public class Juego {
             List<Integer> datos = new ArrayList<>(List.of(estado[0], estado[1], estado[2], mias,
                     purgaQueda, purgaTotal, ejecutando ? 1 : 0, clasificados.size(), cupos, jugadores.size(),
                     meta == null ? 0 : 1, meta == null ? 0 : meta.getX(), meta == null ? 0 : meta.getZ(),
-                    jugadores.contains(id) ? 1 : 0));
+                    jugadores.contains(id) ? 1 : 0,
+                    abierta ? 0 : llavesQueda, llavesTotal, sinTiempo ? 1 : 0));
             Red.enviar(p, Red.HUD, List.of(portador), datos);
         }
     }

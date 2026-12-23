@@ -114,6 +114,15 @@ public class MunecoModelo extends HierarchicalModel<Muneco> {
             brazo_der.zRot = -0.2F + Mth.sin(edad * 0.1F) * 0.15F;
             brazo_izq.zRot = -brazo_der.zRot;
             mano_der.xRot = Mth.sin(edad * 0.2F) * 0.3F;
+            // cada tanto se quita el sombrero y gira la cabeza para saludar
+            float t = (edad + e.getId() * 29) % 140;
+            if (t < 30) {
+                float s = Mth.sin(t / 30F * Mth.PI);
+                copa.y -= s * 3F;
+                copa.zRot = s * 0.4F;
+                brazo_der.zRot = -0.2F - s * 1.6F;
+                cabeza.yRot += Mth.sin(t * 0.4F) * 0.4F;
+            }
         }
     }
 }

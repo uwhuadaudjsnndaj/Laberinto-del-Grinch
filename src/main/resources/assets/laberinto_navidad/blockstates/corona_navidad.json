@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "laberinto_navidad:block/corona_navidad"
+  },
+  "facing=east": {
+   "model": "laberinto_navidad:block/corona_navidad",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "laberinto_navidad:block/corona_navidad",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "laberinto_navidad:block/corona_navidad",
+   "y": 270
+  }
+ }
+}

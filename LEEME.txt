@@ -58,3 +58,9 @@ VERSION 10:
   La purga empieza al entregar la tercera llave. Entra cualquiera, hasta llenar los cupos
   (/laberinto iniciar <cupos>). Los que quedan fuera caen uno por uno.
   Animación de inicio, marcador de llaves con caras, menú final y 19 bloques navideños.
+
+VERSION 13: 5 minutos para conseguir y entregar las 3 llaves (/laberinto llaves 300); si se acaba, caen todos.
+Luego la purga da 2 minutos para entrar a la chimenea (/laberinto purga 120). Contador abajo a la izquierda,
+bordes rojos, rayos y anillos en la purga, animaciones de duendes y muñecos, menú final animado.
+Ahora hay 5 mini juegos (nuevos: Luces del árbol y Atrapa regalos) y 7 bloques nuevos en la pestaña Laberinto Navidad.
+Uniforme del staff: /laberinto staff (tú) o /laberinto staff <jugadores>.

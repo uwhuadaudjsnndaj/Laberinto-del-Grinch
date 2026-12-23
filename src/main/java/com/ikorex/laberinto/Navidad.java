@@ -66,11 +66,24 @@ final class Navidad {
         bloque("vela_navidad", new Block(base(SoundType.CANDLE).noOcclusion().lightLevel(s -> 13)));
         bloque("estrella", new Block(base(SoundType.AMETHYST).noOcclusion().lightLevel(s -> 15)));
 
+        bloque("cascanueces", new Orientado(base(SoundType.WOOD).noOcclusion(), 3, 0, 4, 13, 16, 12));
+        bloque("corona_navidad", new Orientado(base(SoundType.GRASS).noOcclusion().noCollission().lightLevel(s -> 7), 1, 1, 12, 15, 15, 16));
+        bloque("calcetin", new Orientado(base(SoundType.WOOL).noOcclusion().noCollission(), 3, 1, 12, 13, 16, 16));
+        bloque("trineo", new Orientado(base(SoundType.WOOD).noOcclusion(), 2, 0, 1, 14, 10, 15));
+        bloque("farola_caramelo", new Orientado(base(SoundType.LANTERN).noOcclusion().lightLevel(s -> 15), 5, 0, 5, 11, 16, 11));
+        bloque("mesa_galletas", new Orientado(base(SoundType.WOOD).noOcclusion(), 1, 0, 1, 15, 12, 15));
+        bloque("pila_regalos", new Orientado(base(SoundType.WOOL).noOcclusion(), 1, 0, 1, 15, 16, 15));
+
+        Staff.registrar();
+
         Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, ResourceLocation.fromNamespaceAndPath(ID, "bloques"),
                 FabricItemGroup.builder()
                         .title(Component.translatable("itemGroup.laberinto_navidad"))
                         .icon(() -> new ItemStack(PEDESTAL))
-                        .displayItems((parametros, salida) -> TODOS.forEach(salida::accept))
+                        .displayItems((parametros, salida) -> {
+                            TODOS.forEach(salida::accept);
+                            Staff.PIEZAS.forEach(salida::accept);
+                        })
                         .build());
     }
 }

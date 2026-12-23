@@ -25,8 +25,10 @@ public class Interfaz {
             }
             boolean agarrado = EfectosCliente.agarrado();
             if (!agarrado) {
+                alarma(g);
                 marcador(g);
                 guia(g);
+                contador(g);
             }
             EfectosCliente.dibujar(g);
             if (!agarrado) Avisos.dibujar(g);
@@ -100,11 +102,57 @@ public class Interfaz {
         boolean cerrada = hud.get(6) == 1;
         float p = Mth.clamp((float) queda / hud.get(5), 0F, 1F);
         float latido = 0.75F + 0.25F * Mth.sin(Estilo.ahora() / (seg <= 10 ? 80F : 220F));
-        g.drawCenteredString(f, cerrada ? "§4§l☠ CHIMENEA CERRADA ☠"
+        g.drawCenteredString(f, cerrada ? (hud.size() > 16 && hud.get(16) == 1 ? "§4§l⌛ SIN TIEMPO ⌛" : "§4§l☠ CHIMENEA CERRADA ☠")
                 : "§c§l☠ PURGA §f" + String.format("%d:%02d", seg / 60, seg % 60) + " §7· §a" + hud.get(7) + "/" + hud.get(8)
                 + " dentro §7· §e" + hud.get(9) + " fuera", cx, 47, Estilo.BLANCO);
         g.fill(x + 8, 58, x + 224, 63, 0xFF2A0A10);
         g.fill(x + 8, 58, x + 8 + (int) (216 * p), 63, Estilo.alfa(0xFF2838, latido));
+    }
+
+    /** Menu abajo a la izquierda: tiempo para las llaves (5 min) y luego para la chimenea (2 min). */
+    private static void contador(GuiGraphics g) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!vigente() || hud.size() < 17) return;
+        boolean chimenea = hud.get(5) > 0 && hud.get(16) == 0;
+        int queda = chimenea ? hud.get(4) : hud.get(14), total = chimenea ? hud.get(5) : hud.get(15);
+        if (total <= 0) return;
+        int seg = (queda + 19) / 20;
+        boolean urgente = seg <= 30;
+        float latido = 0.6F + 0.4F * Mth.sin(Estilo.ahora() / (seg <= 10 ? 70F : 200F));
+        // tiembla en los ultimos 10 segundos
+        int x = 6 + (seg <= 10 && seg > 0 ? (int) (Mth.sin(Estilo.ahora() / 25F) * 2) : 0);
+        int y = g.guiHeight() - 50;
+        int color = urgente || chimenea ? Estilo.ROJO : Estilo.ORO;
+        Estilo.caja(g, x, y, 106, 44, color, 0xD80B1420);
+        g.drawString(mc.font, chimenea ? "§c§l☠ CHIMENEA" : "§6§l⏳ LLAVES", x + 7, y + 5, Estilo.BLANCO);
+        g.pose().pushPose();
+        g.pose().translate(x + 7, y + 17, 0);
+        g.pose().scale(1.8F, 1.8F, 1F);
+        g.drawString(mc.font, (urgente ? "§c§l" : "§f§l") + String.format("%d:%02d", seg / 60, seg % 60), 0, 0, Estilo.BLANCO);
+        g.pose().popPose();
+        g.fill(x + 7, y + 35, x + 99, y + 39, 0xFF2A0A10);
+        int ancho = (int) (92 * Mth.clamp((float) queda / total, 0F, 1F));
+        g.fill(x + 7, y + 35, x + 7 + ancho, y + 39,
+                Estilo.alfa(urgente ? 0xFF2838 : chimenea ? 0xFF7A28 : 0xFFCD2D, urgente ? latido : 1F));
+    }
+
+    /** Bordes rojos que laten cuando queda poco tiempo o la mano esta cazando. */
+    private static void alarma(GuiGraphics g) {
+        if (!vigente() || hud.size() < 17) return;
+        boolean cazando = hud.get(6) == 1;
+        boolean chimenea = hud.get(5) > 0 && !cazando && hud.get(4) <= 600;
+        boolean llaves = hud.get(14) > 0 && hud.get(14) <= 600;
+        if (!cazando && !chimenea && !llaves) return;
+        float latido = 0.5F + 0.5F * Mth.sin(Estilo.ahora() / 160F);
+        int w = g.guiWidth(), h = g.guiHeight();
+        for (int i = 0; i < 10; i++) {
+            int c = Estilo.alfa(0xC00010, (10 - i) / 10F * (0.15F + 0.35F * latido));
+            int a = i * 3, b = a + 3;
+            g.fill(a, a, w - a, b, c);
+            g.fill(a, h - b, w - a, h - a, c);
+            g.fill(a, b, b, h - b, c);
+            g.fill(w - b, b, w - a, h - b, c);
+        }
     }
 
     /** Solo aparece si llevas una llave (hacia el prisionero) o si la chimenea ya abrio. */

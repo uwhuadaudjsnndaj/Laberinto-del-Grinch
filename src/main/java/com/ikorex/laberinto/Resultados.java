@@ -47,6 +47,10 @@ final class Resultados extends Screen {
         renderBackground(g, mx, my, parcial);
         int x = x(), y = y(), cx = width / 2;
         float t = (Estilo.ahora() - inicio) / 1000F;
+        // el menu entra deslizandose desde arriba
+        float entrada = 1F - Mth.clamp(t / 0.45F, 0F, 1F);
+        g.pose().pushPose();
+        g.pose().translate(0, -entrada * entrada * entrada * height, 0);
         Estilo.panel(g, x, y, 310, 232, puesto > 0 ? "§6§l★ ¡SOBREVIVISTE! Puesto #" + puesto + " ★" : "§c§lFIN DEL JUEGO");
         g.drawCenteredString(font, "§a" + ganadores.size() + " escaparon §7· §c" + eliminados + " eliminados", cx, y + 27, Estilo.BLANCO);
 
@@ -91,6 +95,23 @@ final class Resultados extends Screen {
         if (paginas() > 1)
             Estilo.boton(g, x + 220, y + 209, 78, 18, "Más " + (pagina + 1) + "/" + paginas(),
                     Estilo.dentro(mx, my, x + 220, y + 209, 78, 18));
+        g.pose().popPose();
+        nieve(g);
+    }
+
+    /** Copos que caen por encima del menu. */
+    private void nieve(GuiGraphics g) {
+        float t = (Estilo.ahora() - inicio) / 1000F;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        for (int i = 0; i < 70; i++) {
+            float velocidad = 18 + i % 7 * 6;
+            int y = (int) ((t * velocidad + i * 53) % (height + 10)) - 5;
+            int x = Math.floorMod(i * 97 + (int) (Mth.sin(t + i) * 8), Math.max(1, width));
+            int tam = 1 + i % 3 / 2;
+            g.fill(x, y, x + tam, y + tam, 0xB0FFFFFF);
+        }
+        g.pose().popPose();
     }
 
     private void fila(GuiGraphics g, String marca, String nombre, int x, int y, String color) {

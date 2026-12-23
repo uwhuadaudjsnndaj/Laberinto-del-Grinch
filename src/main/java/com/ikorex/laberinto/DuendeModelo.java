@@ -146,7 +146,12 @@ public class DuendeModelo extends HierarchicalModel<Duende> {
         cono.zRot = 0.3F + Mth.sin(edad * 0.15F) * 0.15F;
         punta.zRot = 0.5F + Mth.sin(edad * 0.15F - 0.8F) * 0.3F;
         cascabel.zRot = Mth.sin(edad * 0.5F) * 0.4F;
+        // golpe con los dos brazos
+        float golpe = attackTime > 0 ? Mth.sin(attackTime * Mth.PI) : 0F;
         if (e.isAggressive()) {
+            oreja_der.zRot += Mth.sin(edad * 1.4F) * 0.25F;
+            oreja_izq.zRot = -oreja_der.zRot;
+            cabeza.zRot = Mth.sin(edad * 0.9F) * 0.15F;
             cuerpo.xRot = 0.3F;
             cabeza.z -= 2;
             brazo_der.xRot = -1.5F + Mth.sin(edad * 0.8F) * 0.6F;
@@ -171,7 +176,14 @@ public class DuendeModelo extends HierarchicalModel<Duende> {
                 brazo_der.zRot = -0.5F + Mth.sin(edad * 1.2F) * 0.1F;
                 brazo_izq.zRot = -brazo_der.zRot;
                 mandibula.xRot = Math.abs(Mth.sin(edad * 0.9F)) * 0.5F;
+            } else if ((edad + e.getId() * 47) % 220 < 40 && fuerza < 0.1F) {
+                // mira a los lados como buscando
+                cabeza.yRot += Mth.sin(edad * 0.3F) * 0.9F;
+                brazo_der.xRot = -2.2F;
+                mano_der.xRot = -0.6F;
             }
         }
+        brazo_der.xRot -= golpe * 1.4F;
+        brazo_izq.xRot -= golpe * 1.4F;
     }
 }

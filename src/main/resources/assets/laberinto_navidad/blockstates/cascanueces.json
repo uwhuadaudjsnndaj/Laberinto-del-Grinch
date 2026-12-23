@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "laberinto_navidad:block/cascanueces"
+  },
+  "facing=east": {
+   "model": "laberinto_navidad:block/cascanueces",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "laberinto_navidad:block/cascanueces",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "laberinto_navidad:block/cascanueces",
+   "y": 270
+  }
+ }
+}

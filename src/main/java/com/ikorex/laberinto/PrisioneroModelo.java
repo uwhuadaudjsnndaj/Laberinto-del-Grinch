@@ -94,6 +94,9 @@ public class PrisioneroModelo extends HierarchicalModel<Prisionero> {
         punta.zRot = 0.5F + Mth.sin(edad * 0.15F - 0.8F) * 0.25F;
         barba.xRot = -0.05F + Mth.sin(edad * 0.1F) * 0.08F;
         bigote.zRot = Mth.sin(edad * 0.4F) * 0.04F;
+        cuerpo.zRot = Mth.sin(edad * 0.08F) * 0.04F;
+        // de vez en cuando mira a los lados pidiendo ayuda
+        if (edad % 120 < 30) cabeza.yRot += Mth.sin(edad * 0.5F) * 0.6F;
         if (attackTime > 0) {
             float salto = Mth.sin(attackTime * Mth.PI) * 3.0F;
             cabeza.y -= salto;

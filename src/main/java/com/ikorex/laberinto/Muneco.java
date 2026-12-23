@@ -3,6 +3,8 @@ package com.ikorex.laberinto;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -49,6 +51,20 @@ public class Muneco extends Duende {
         if (antes == ahora) return;
         entityData.set(MIRADO, ahora);
         playSound(ahora ? SoundEvents.GLASS_PLACE : SoundEvents.SNOW_STEP, 1F, 0.7F);
+    }
+
+    /** Congelado mientras lo miran (brillo de hielo); ventisca cuando avanza. */
+    @Override
+    protected void animar() {
+        if (!(level() instanceof ServerLevel s)) return;
+        if (mirado()) {
+            if (tickCount % 12 == 0)
+                s.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 1.2, getZ(), 2, 0.4, 0.6, 0.4, 0);
+        } else if (getDeltaMovement().horizontalDistanceSqr() > 0.001 && tickCount % 9 == 0) {
+            double a = tickCount * 0.5;
+            s.sendParticles(ParticleTypes.SNOWFLAKE, getX() + Math.cos(a) * 0.7, getY() + 0.4 + (tickCount % 30) / 20.0,
+                    getZ() + Math.sin(a) * 0.7, 2, 0.05, 0.05, 0.05, 0);
+        }
     }
 
     @Override

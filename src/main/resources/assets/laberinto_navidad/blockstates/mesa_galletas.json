@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "laberinto_navidad:block/mesa_galletas"
+  },
+  "facing=east": {
+   "model": "laberinto_navidad:block/mesa_galletas",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "laberinto_navidad:block/mesa_galletas",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "laberinto_navidad:block/mesa_galletas",
+   "y": 270
+  }
+ }
+}

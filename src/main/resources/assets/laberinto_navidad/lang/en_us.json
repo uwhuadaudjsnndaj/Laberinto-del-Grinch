@@ -18,5 +18,15 @@
  "block.laberinto_navidad.campana_dorada": "Campana dorada",
  "block.laberinto_navidad.vela_navidad": "Vela navideña",
  "block.laberinto_navidad.estrella": "Estrella de Navidad",
- "itemGroup.laberinto_navidad": "Laberinto Navidad"
+ "itemGroup.laberinto_navidad": "Laberinto Navidad",
+ "block.laberinto_navidad.cascanueces": "Nutcracker",
+ "block.laberinto_navidad.corona_navidad": "Christmas wreath",
+ "block.laberinto_navidad.calcetin": "Christmas stocking",
+ "block.laberinto_navidad.trineo": "Sled",
+ "block.laberinto_navidad.farola_caramelo": "Candy lamp post",
+ "block.laberinto_navidad.mesa_galletas": "Cookie table",
+ "block.laberinto_navidad.pila_regalos": "Present stack",
+ "item.laberinto_navidad.chaqueta_staff": "Staff jacket",
+ "item.laberinto_navidad.pantalon_staff": "Staff pants",
+ "item.laberinto_navidad.botas_staff": "Staff boots"
 }

@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -74,14 +75,23 @@ public class Duende extends PathfinderMob {
     }
 
     @Override
+    public void aiStep() {
+        updateSwingTime(); // sin esto el golpe no se anima
+        super.aiStep();
+    }
+
+    @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        animar();
         if (getTarget() instanceof ServerPlayer p) {
             if (!Juego.cazable(p) || p.distanceToSqr(this) > 784) {
                 setTarget(null);
             } else if (visto != p) {
                 // aviso al verte
                 visto = p;
+                getJumpControl().jump(); // salto de sorpresa al verte
+                swing(InteractionHand.MAIN_HAND);
                 playSound(SoundEvents.VEX_CHARGE, 1.4F, 0.6F);
                 Red.aviso(p, Red.PELIGRO, 2, "§c§l¡Te vieron! ¡Corre!");
                 if (level() instanceof ServerLevel s)
@@ -98,6 +108,21 @@ public class Duende extends PathfinderMob {
                 if (p != null) teleportTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
             }
             anterior = position();
+        }
+    }
+
+    /** Gestos: huellas en la nieve, rabia al perseguir y chispas cuando esta tranquilo. */
+    protected void animar() {
+        if (!(level() instanceof ServerLevel s)) return;
+        boolean camina = getDeltaMovement().horizontalDistanceSqr() > 0.001;
+        if (camina && tickCount % 10 == 0)
+            s.sendParticles(ParticleTypes.SNOWFLAKE, getX(), getY() + 0.1, getZ(), 2, 0.2, 0.02, 0.2, 0.01);
+        if (getTarget() != null) {
+            if (tickCount % 8 == 0) swing(InteractionHand.MAIN_HAND);
+            if (tickCount % 15 == 0)
+                s.sendParticles(ParticleTypes.ANGRY_VILLAGER, getX(), getY() + 2.1, getZ(), 1, 0.3, 0.1, 0.3, 0);
+        } else if (tickCount % 40 == 0) {
+            s.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 1.4, getZ(), 4, 0.4, 0.4, 0.4, 0);
         }
     }
 
