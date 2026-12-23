@@ -6,5 +6,27 @@
     "stream": true
    }
   ]
+ },
+ "mano": {
+  "sounds": [
+   {
+    "name": "laberinto_navidad:mano",
+    "stream": true
+   }
+  ]
+ },
+ "escape": {
+  "sounds": [
+   {
+    "name": "laberinto_navidad:escape"
+   }
+  ]
+ },
+ "duendes": {
+  "sounds": [
+   {
+    "name": "laberinto_navidad:duendes"
+   }
+  ]
  }
 }

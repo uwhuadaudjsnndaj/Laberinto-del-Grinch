@@ -14,11 +14,14 @@ public class EfectosCliente {
     private static CameraType camaraAntes;
     private static boolean desplazado;
 
+    /** Manos activas: se buscan una vez por tick, no en cada fotograma. */
+    private static final java.util.List<ManoSombra> MANOS = new java.util.ArrayList<>();
+
     private static ManoSombra manoDe(Entity jugador) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || jugador == null) return null;
-        for (Entity en : mc.level.entitiesForRendering())
-            if (en instanceof ManoSombra m && m.victima() == jugador.getId()) return m;
+        for (ManoSombra m : MANOS)
+            if (!m.isRemoved() && m.level() == mc.level && m.victima() == jugador.getId()) return m;
         return null;
     }
 
@@ -35,6 +38,7 @@ public class EfectosCliente {
         pila.pushPose();
         pila.translate(Mth.sin(t * 2.6F) * 0.06F * fuerza, ManoSombra.altura(t),
                 Mth.cos(t * 3.1F) * 0.04F * fuerza);
+        pila.mulPose(Axis.YP.rotationDegrees(ManoSombra.giro(t)));
         pila.mulPose(Axis.ZP.rotationDegrees(Mth.sin(t * 1.4F) * 11F * fuerza));
         pila.mulPose(Axis.XP.rotationDegrees(Mth.sin(t * 1.9F) * 7F * fuerza));
         desplazado = true;
@@ -71,14 +75,21 @@ public class EfectosCliente {
         }
         fundido = Mth.clamp((t - (ManoSombra.TRAGADO - 8)) / 12F, 0F, 1F);
         if (fundido > 0F) g.fill(0, 0, w, h, Estilo.alfa(0, fundido));
+        float destello = ManoSombra.impacto(t, ManoSombra.GOLPE, 5F);
+        if (destello > 0F) g.fill(0, 0, w, h, Estilo.alfa(0xFFFFFF, destello * 0.7F));
         g.fill(0, 0, w, barra, 0xFF000000);
         g.fill(0, h - barra, w, h, 0xFF000000);
         if (momento > ManoSombra.AGARRE)
-            g.drawCenteredString(Minecraft.getInstance().font, "§4§lNO TE SUELTA...", w / 2, h - barra / 2 - 4, Estilo.BLANCO);
+            g.drawCenteredString(Minecraft.getInstance().font,
+                    momento < ManoSombra.GOLPE ? "§4§lNO TE SUELTA..." : "§4§lAL FONDO...", w / 2, h - barra / 2 - 4, Estilo.BLANCO);
     }
 
     private static void tick() {
         Minecraft mc = Minecraft.getInstance();
+        MANOS.clear();
+        if (mc.level != null)
+            for (Entity en : mc.level.entitiesForRendering())
+                if (en instanceof ManoSombra m) MANOS.add(m);
         if (manoDe(mc.player) == null) fundido = Math.max(0F, fundido - 0.05F);
         // si te agarran jugando, se cierra el mini juego
         else if (mc.screen instanceof MiniJuego) mc.setScreen(null);
@@ -107,7 +118,8 @@ public class EfectosCliente {
         if (m == null) return;
         float t = m.tickCount + parcial;
         // sacudida fuerte al agarrar y en cada tiron
-        float golpe = Math.max(0F, 1F - Math.abs(t - ManoSombra.CERRADA) / 5F);
+        float golpe = Math.max(ManoSombra.impacto(t, ManoSombra.CERRADA, 5F),
+                ManoSombra.impacto(t, ManoSombra.GOLPE, 8F) * 1.5F);
         float fuerza = 0.8F + ManoSombra.forcejeo(t) * 2F + golpe * 7F;
         pila.mulPose(Axis.ZP.rotationDegrees(Mth.sin(t * 2.3F) * fuerza));
         pila.mulPose(Axis.XP.rotationDegrees(Mth.sin(t * 3.7F) * golpe * 4F));

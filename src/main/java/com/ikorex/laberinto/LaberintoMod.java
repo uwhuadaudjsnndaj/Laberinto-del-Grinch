@@ -22,6 +22,10 @@ public class LaberintoMod implements ModInitializer {
         return ResourceLocation.fromNamespaceAndPath(ID, nombre);
     }
 
+    public static final SoundEvent SONIDO_ESCAPE = Registry.register(BuiltInRegistries.SOUND_EVENT, id("escape"),
+            SoundEvent.createVariableRangeEvent(id("escape")));
+    public static final SoundEvent SONIDO_DUENDES = Registry.register(BuiltInRegistries.SOUND_EVENT, id("duendes"),
+            SoundEvent.createVariableRangeEvent(id("duendes")));
     public static final SoundEvent SONIDO_MANO = Registry.register(BuiltInRegistries.SOUND_EVENT, id("mano"),
             SoundEvent.createVariableRangeEvent(id("mano")));
 

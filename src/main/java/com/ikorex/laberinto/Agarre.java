@@ -12,6 +12,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -116,6 +118,28 @@ final class Agarre {
         }
         if (d.t == ManoSombra.CERRADA) p.playNotifySound(SoundEvents.WARDEN_ATTACK_IMPACT, SoundSource.HOSTILE, 1F, 0.7F);
         // mientras trepa, el suelo se va rompiendo
+        // en el aire: espiral de caramelo que sube con el jugador
+        if (d.t > ManoSombra.CERRADA && d.t < ManoSombra.GOLPE) {
+            for (int i = 0; i < 3; i++) {
+                double a = d.t * 0.45 + i * Math.PI * 2 / 3;
+                double alto = y + ManoSombra.altura(d.t) + (d.t % 10) * 0.18;
+                level.sendParticles(i == 0 ? ROJO : i == 1 ? VERDE : BLANCO,
+                        x + Math.cos(a) * 1.2, alto, z + Math.sin(a) * 1.2, 2, 0, 0, 0, 0);
+                level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
+                        x + Math.cos(-a) * 1.7, y + 0.15, z + Math.sin(-a) * 1.7, 1, 0, 0, 0, 0.01);
+            }
+        }
+        if (d.t == ManoSombra.GOLPE) {
+            escombros(level, d, 160, 0.6);
+            anillo(level, d, 1.8);
+            anillo(level, d, 2.8);
+            anillo(level, d, 3.8);
+            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, y + 0.5, z, 1, 0, 0, 0, 0);
+            LightningBolt rayo = new LightningBolt(EntityType.LIGHTNING_BOLT, level);
+            rayo.moveTo(x, y, z);
+            rayo.setVisualOnly(true);
+            level.addFreshEntity(rayo);
+        }
         if (d.t < ManoSombra.FUERA && d.t % 7 == 0) escombros(level, d, 25, 0.2);
         if (d.t == ManoSombra.CERRADA) {
             level.sendParticles(ParticleTypes.HAPPY_VILLAGER, x, y + 1, z, 12, 0.3, 0.4, 0.3, 0.05);
@@ -134,10 +158,12 @@ final class Agarre {
         if (d.t == ManoSombra.TRAGADO) {
             escombros(level, d, 90, 0.3);
             level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y + 0.2, z, 30, 0.5, 0.1, 0.5, 0.06);
+            for (int i = 0; i < 24; i++)
+                level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, x, y + i * 0.25, z, 4, 0.15, 0.1, 0.15, 0.02);
         }
-        if (d.t % 2 == 0) {
+        if (d.t % 4 == 0) {
             escombros(level, d, 6, 0.1);
-            level.sendParticles(d.t % 4 == 0 ? ROJO : VERDE, x, y + 0.3, z, 2, 0.7, 0.2, 0.7, 0.03);
+            level.sendParticles(d.t % 8 == 0 ? ROJO : VERDE, x, y + 0.3, z, 2, 0.7, 0.2, 0.7, 0.03);
         }
     }
 

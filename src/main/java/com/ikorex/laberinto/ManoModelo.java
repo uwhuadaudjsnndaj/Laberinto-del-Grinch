@@ -61,6 +61,11 @@ public class ManoModelo extends HierarchicalModel<ManoSombra> {
         return LayerDefinition.create(malla, 64, 64);
     }
 
+    /** Solo el brazo, para alargarlo cuando la mano sube. */
+    public ModelPart brazo() {
+        return raiz.getChild("brazo");
+    }
+
     @Override
     public ModelPart root() {
         return raiz;

@@ -1078,6 +1078,14 @@ public class Juego {
         if (cuenta > 0) {
             if (--cuenta == 0) {
                 soltarDuendes();
+                for (Entity en : entidades)
+                    if (en.getClass() == Duende.class) {
+                        lab.level.sendParticles(ParticleTypes.LARGE_SMOKE, en.getX(), en.getY() + 1, en.getZ(), 25, 0.4, 0.8, 0.4, 0.03);
+                        lab.level.sendParticles(ParticleTypes.WITCH, en.getX(), en.getY() + 1, en.getZ(), 30, 0.5, 0.8, 0.5, 0.1);
+                    }
+                for (ServerPlayer p : lab.level.players())
+                    if (jugadores.contains(p.getUUID()))
+                        p.playNotifySound(LaberintoMod.SONIDO_DUENDES, SoundSource.HOSTILE, 1F, 1F);
                 anunciar("§c⚠ §fLos duendes despertaron. ¡Cuidado!");
                 llavesTotal = llavesQueda = llavesSegundos * 20;
                 for (ServerPlayer p : lab.level.players())
@@ -1118,8 +1126,13 @@ public class Juego {
         if (ticks % 20 == 0) {
             for (ServerPlayer p : lab.level.players()) {
                 if (!jugadores.contains(p.getUUID())) continue;
-                if (entidades.stream().anyMatch(en -> en.getClass() == Duende.class && en.distanceToSqr(p) < 100)) {
-                    p.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1F, 1F);
+                double cerca = 100;
+                for (Entity en : entidades)
+                    if (en.getClass() == Duende.class) cerca = Math.min(cerca, en.distanceToSqr(p));
+                if (cerca < 100) {
+                    // cuanto mas cerca, mas fuerte y agudo el latido
+                    float miedo = (float) (1 - Math.sqrt(cerca) / 10);
+                    p.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 0.8F + miedo, 0.8F + miedo * 0.6F);
                     Red.aviso(p, Red.PELIGRO, 2, "§c⚠ Oyes cascabeles muy cerca ⚠");
                 }
             }
@@ -1189,6 +1202,13 @@ public class Juego {
         clasificados.add(p.getGameProfile().getName());
         mirones.add(p.getUUID());
         particulas(ParticleTypes.FIREWORK, lab.chimenea, 80);
+        // remolino dorado que sube por la chimenea
+        for (int i = 0; i < 40; i++) {
+            double a = i * 0.5;
+            punto(ParticleTypes.END_ROD, lab.chimenea.getX() + 0.5 + Math.cos(a), lab.chimenea.getY() + i * 0.12,
+                    lab.chimenea.getZ() + 0.5 + Math.sin(a));
+        }
+        p.playNotifySound(LaberintoMod.SONIDO_ESCAPE, SoundSource.PLAYERS, 1F, 1F);
         sonido(lab.chimenea, SoundEvents.FIREWORK_ROCKET_LAUNCH);
         p.setGameMode(GameType.SPECTATOR);
         enviarHud();

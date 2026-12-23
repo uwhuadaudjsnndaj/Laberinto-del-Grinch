@@ -45,11 +45,20 @@ public class ManoRender extends EntityRenderer<ManoSombra> {
             pila.mulPose(Axis.YP.rotationDegrees(frente));
             pila.mulPose(Axis.XP.rotationDegrees(acecho * 22F));
             dibujar(pila, buffer, t, 1.25F, luz);
+            if (ManoSombra.altura(t) > 0F) {
+                // tramos extra de brazo para que no quede flotando
+                for (int i = 0; i < 2; i++) {
+                    pila.translate(0, 20F / 16F, 0);
+                    modelo.brazo().render(pila, buffer.getBuffer(modelo.renderType(PIEL)), luz, OverlayTexture.NO_OVERLAY);
+                }
+            }
             pila.popPose();
         }
 
         // seis manos pequenas alrededor que le jalan las piernas
-        for (int i = 0; i < 6; i++) {
+        // de lejos no se dibujan las manos pequenas (ahorra FPS en la purga)
+        boolean cerca = entityRenderDispatcher.distanceToSqr(e) < 24 * 24;
+        for (int i = 0; cerca && i < 6; i++) {
             float local = t - i * 2F;
             if (local <= ManoSombra.AVISO + 4) continue;
             float sale = ManoSombra.subida(local - 4F);
@@ -77,6 +86,13 @@ public class ManoRender extends EntityRenderer<ManoSombra> {
     private void charco(PoseStack pila, MultiBufferSource buffer, float t, int luz) {
         float radio = ManoSombra.charco(t) * (1.75F + Mth.sin(t * 0.45F) * 0.08F);
         if (radio <= 0.01F) return;
+        radio *= 1F + ManoSombra.impacto(t, ManoSombra.GOLPE + 3, 10F) * 0.8F;
+        // segundo circulo, mas grande y girando al reves
+        pila.pushPose();
+        pila.translate(0, 0.012F, 0);
+        pila.mulPose(Axis.YP.rotationDegrees(-t * 3F));
+        plano(pila, buffer.getBuffer(RenderType.entityTranslucent(CHARCO)), radio * 1.6F, radio * 1.6F, luz);
+        pila.popPose();
         pila.pushPose();
         pila.translate(0, 0.02F, 0);
         pila.mulPose(Axis.YP.rotationDegrees(t * 5F));
