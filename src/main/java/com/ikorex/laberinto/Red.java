@@ -13,11 +13,11 @@ import java.util.List;
 
 /** Un solo mensaje servidor -> cliente: tutorial, acertijo o datos del HUD. */
 public class Red {
-    public static final int TUTORIAL = 0, JUEGO = 1, HUD = 2, AVISO = 3, PANEL = 4, INTRO = 5, FINAL = 6, CERRAR = 7;
+    public static final int TUTORIAL = 0, JUEGO = 1, HUD = 2, AVISO = 3, PANEL = 4, INTRO = 5, FINAL = 6, CERRAR = 7, FORCEJEO = 8;
     /** Estilos de aviso. */
     public static final int GRANDE = 0, NOTA = 1, PELIGRO = 2, LATERAL = 3, PODIO = 4;
     /** Acciones que manda el cliente. */
-    public static final int LISTO = 0, RESULTADO = 1, MARCAR = 2, BORRAR = 3, DETECTAR = 4;
+    public static final int LISTO = 0, RESULTADO = 1, MARCAR = 2, BORRAR = 3, DETECTAR = 4, SOLTAR = 5;
 
     public record Respuesta(int accion, int valor) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<Respuesta> CANAL = new CustomPacketPayload.Type<>(

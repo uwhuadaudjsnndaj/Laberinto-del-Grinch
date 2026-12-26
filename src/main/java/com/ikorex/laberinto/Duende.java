@@ -30,6 +30,9 @@ import java.util.EnumSet;
 
 /** Perseguidor: recorre todo el mapa, te ve, grita y corre; si te atrapa sale la mano. */
 public class Duende extends PathfinderMob {
+    /** Bloques a los que te detecta y a los que deja de seguirte. */
+    private static final double VER = 10, SOLTAR = 14;
+    private LivingEntity perseguido;
     private static final EntityDataAccessor<Boolean> PREPARA =
             SynchedEntityData.defineId(Duende.class, EntityDataSerializers.BOOLEAN);
     private int salto, descanso;
@@ -99,7 +102,15 @@ public class Duende extends PathfinderMob {
         goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 10.0F));
         goalSelector.addGoal(4, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 5, true, false,
-                e -> e instanceof ServerPlayer p && Juego.cazable(p) && p.distanceToSqr(this) < 324));
+                e -> e instanceof ServerPlayer p && Juego.cazable(p) && p.distanceToSqr(this) < VER * VER) {
+            // sin esto el objetivo se recupera solo y nunca deja de seguir
+            @Override
+            public boolean canContinueToUse() {
+                LivingEntity t = Duende.this.getTarget();
+                return t instanceof ServerPlayer p && Juego.cazable(p)
+                        && p.distanceToSqr(Duende.this) <= SOLTAR * SOLTAR && super.canContinueToUse();
+            }
+        });
     }
 
     private class Patrullar extends Goal {
@@ -138,12 +149,18 @@ public class Duende extends PathfinderMob {
         // si te pierde de vista, va a mirar donde te vio por ultima vez
         if (getTarget() != null) {
             ultimaVez = getTarget().position();
+            perseguido = getTarget();
+        } else if (perseguido != null && perseguido.distanceToSqr(this) > SOLTAR * SOLTAR) {
+            // ya te alejaste: se olvida de ti y vuelve a patrullar
+            perseguido = null;
+            ultimaVez = null;
+            getNavigation().stop();
         } else if (ultimaVez != null) {
             getNavigation().moveTo(ultimaVez.x, ultimaVez.y, ultimaVez.z, 1.0);
             ultimaVez = null;
         }
         if (getTarget() instanceof ServerPlayer p) {
-            if (!Juego.cazable(p) || p.distanceToSqr(this) > 784) {
+            if (!Juego.cazable(p) || p.distanceToSqr(this) > SOLTAR * SOLTAR) {
                 setTarget(null);
             } else if (visto != p) {
                 // aviso al verte

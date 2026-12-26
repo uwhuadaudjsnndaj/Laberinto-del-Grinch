@@ -2,6 +2,7 @@
   "required": true,
   "package": "com.ikorex.laberinto.mixin",
   "compatibilityLevel": "JAVA_21",
+  "mixins": ["LivingEntityMixin"],
   "client": ["GameRendererMixin", "PlayerRendererMixin"],
   "injectors": { "defaultRequire": 1 }
 }

@@ -30,7 +30,8 @@ USO (operador) - VERSION 21, el mapa ya está construido (el mod no pone ni quit
 JUGAR:
   Clic derecho en el pedestal de la llave -> mini juego (memoria, parejas o ritmo)
   Si fallas (o cierras con ESC), esperas 5 segundos.
-  Los duendes eliminan si te atrapan en el mapa; durante un mini juego estás a salvo (máximo 60 s).
+  Los duendes y muñecos eliminan siempre que te atrapan; dejan de seguirte a 14 bloques; durante un mini juego estás a salvo (máximo 60 s).
+  Si te atrapa un mob, pulsa ESPACIO o haz clic rápido para soltarte.
   Hielo agrietado = trampa. Muro con un punto dorado = camino secreto. Algunas puertas son falsas.
   Quien lleva una llave hace clic en el candado o en el prisionero. Con las 3 entregadas se abre la chimenea.
 

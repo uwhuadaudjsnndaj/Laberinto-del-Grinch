@@ -1,5 +1,7 @@
 package com.ikorex.laberinto;
 
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -84,6 +86,10 @@ public class Juego {
     private static int llavesSegundos = 300;
     private static int llavesTotal, llavesQueda;
     private static boolean sinTiempo;
+    // tope de la ejecucion: si algo se traba, la ronda se cierra igual
+    private static int finForzado;
+    private static final ResourceLocation QUIETO =
+            ResourceLocation.fromNamespaceAndPath("laberinto_navidad", "quieto");
     private static boolean ejecutando;
     private static final Deque<UUID> condenados = new ArrayDeque<>();
     private static final Set<UUID> mirones = new HashSet<>();
@@ -104,6 +110,7 @@ public class Juego {
     private static final Map<BlockPos, BlockState> abiertos = new HashMap<>();
     private static int cerrarEn;
     private static int cuenta;
+    private static final Map<UUID, Vec3> anclas = new HashMap<>();
     private static Prisionero prisionero;
     private static void titulo(ServerPlayer p, String grande, String chico) {
         Red.aviso(p, Red.GRANDE, 3, grande, chico);
@@ -553,6 +560,7 @@ public class Juego {
     private static void terminar() {
         if (lab != null && lab.level != null) {
             for (ServerPlayer p : lab.level.getServer().getPlayerList().getPlayers()) {
+                frenar(p, false);
                 quitarLlaves(p);
                 if ((esperando || ejecutando) && jugadores.contains(p.getUUID())) p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
             }
@@ -576,6 +584,7 @@ public class Juego {
         fiesta = 0;
         bloqueo.clear();
         cuenta = 0;
+        anclas.clear();
         entidades.forEach(Entity::discard);
         entidades.clear();
         cerrarSecretos();
@@ -591,6 +600,18 @@ public class Juego {
         orden.clear();
     }
 
+    /** Deja al jugador clavado: sin caminar, correr ni saltar. */
+    private static void frenar(ServerPlayer p, boolean quieto) {
+        for (var atributo : List.of(Attributes.MOVEMENT_SPEED, Attributes.JUMP_STRENGTH)) {
+            var valor = p.getAttribute(atributo);
+            if (valor == null) continue;
+            if (!quieto) valor.removeModifier(QUIETO);
+            else if (!valor.hasModifier(QUIETO))
+                valor.addTransientModifier(new AttributeModifier(QUIETO, -1.0,
+                        AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
+    }
+
     private static void aparecer(ServerPlayer p, BlockPos pos) {
         p.teleportTo(lab.level, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, p.getYRot(), 0);
     }
@@ -602,7 +623,7 @@ public class Juego {
 
     static boolean cazable(ServerPlayer p) {
         return activo && !esperando && !ejecutando && !enMiniJuego(p.getUUID()) && cuenta == 0 && p.isAlive() && !p.isSpectator() && !p.isCreative()
-                && jugadores.contains(p.getUUID()) && !Agarre.agarrado(p.getUUID());
+                && jugadores.contains(p.getUUID()) && !Agarre.agarrado(p.getUUID()) && !Agarre.inmune(p);
     }
 
     /** Protegido mientras resuelve un mini juego (maximo 60 s, para que no sirva de escondite). */
@@ -620,16 +641,9 @@ public class Juego {
 
     static void atrapado(ServerPlayer p) {
         if (!cazable(p)) return;
-        // ya cayeron todos los que sobraban: los mobs solo asustan y frenan
-        if (jugadores.size() - Agarre.cuantos() + clasificados.size() <= cupos) {
-            if (!p.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)) {
-                p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 2));
-                titulo(p, "§2§l¡Te atraparon!", "§fEsta vez te salvaste, ¡corre!");
-            }
-            return;
-        }
         sonido(p.blockPosition(), SoundEvents.WITCH_CELEBRATE);
         Agarre.iniciar(p, true);
+        Agarre.permitirEscape(p);
     }
 
     /** La mano termino de arrastrar al jugador. */
@@ -726,6 +740,13 @@ public class Juego {
         if (!activo || !jugadores.contains(id)) return;
         if (accion == Red.LISTO) {
             listos.add(id);
+            return;
+        }
+        if (accion == Red.SOLTAR) {
+            if (Agarre.soltar(p)) {
+                titulo(p, "§a§l¡Te soltaste!", "§fTienes 5 segundos para huir");
+                anunciar("§a✦ §f" + p.getGameProfile().getName() + " §7escapó de la mano");
+            }
             return;
         }
         Integer i = abierto.remove(id);
@@ -938,6 +959,16 @@ public class Juego {
             condenar("§4§lSE CERRÓ LA CHIMENEA", "§7Ya no hay salida");
             return;
         }
+        if (ticks >= finForzado) {
+            for (UUID id : List.copyOf(jugadores)) {
+                Agarre.cancelar(id);
+                ServerPlayer p = server.getPlayerList().getPlayer(id);
+                if (p != null) eliminar(p);
+                else jugadores.remove(id);
+            }
+            revisarFinal();
+            return;
+        }
         animarPurga(server);
         if (ticks < siguiente) return;
         while (!condenados.isEmpty()) {
@@ -992,6 +1023,7 @@ public class Juego {
         ejecutando = true;
         siguiente = ticks + 40;
         condenados.addAll(jugadores);
+        finForzado = ticks + 140 + jugadores.size() * 150 + ManoSombra.DURACION;
         sirena();
         for (ServerPlayer p : lab.level.players())
             if (jugadores.contains(p.getUUID())) {
@@ -1050,6 +1082,24 @@ public class Juego {
         if (fiesta > 0 && lab != null && --fiesta % 8 == 0) cohete();
         if (!abiertos.isEmpty() && ticks >= cerrarEn) cerrarSecretos();
         if (!activo) return;
+
+        for (ServerPlayer p : server.getPlayerList().getPlayers())
+            frenar(p, jugadores.contains(p.getUUID()) && (esperando || cuenta > 0 || ejecutando));
+
+        // respaldo: si alguien logra saltar o avanzar antes de empezar, vuelve a su sitio
+        if (esperando || cuenta > 0) {
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (!jugadores.contains(p.getUUID())) continue;
+                Vec3 a = anclas.computeIfAbsent(p.getUUID(), k -> p.position());
+                double dx = p.getX() - a.x, dz = p.getZ() - a.z;
+                if (p.getY() > a.y + 0.2 || dx * dx + dz * dz > 0.25)
+                    p.connection.teleport(a.x, a.y, a.z, p.getYRot(), p.getXRot());
+                else if (p.getY() < a.y)
+                    anclas.put(p.getUUID(), new Vec3(a.x, p.getY(), a.z));
+            }
+        } else {
+            anclas.clear();
+        }
 
         if (llavesQueda > 0 && !abierta) {
             tickLlaves();

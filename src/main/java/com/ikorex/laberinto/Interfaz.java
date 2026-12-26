@@ -24,7 +24,9 @@ public class Interfaz {
                 return;
             }
             boolean agarrado = EfectosCliente.agarrado();
-            if (!agarrado) {
+            // cuando se acaba el tiempo se quitan marcador, reloj, flecha y bordes
+            boolean terminado = vigente() && hud.get(6) == 1;
+            if (!agarrado && !terminado) {
                 alarma(g);
                 marcador(g);
                 guia(g);
@@ -56,6 +58,8 @@ public class Interfaz {
             mc.setScreen(new Resultados(m.textos(), m.numeros().get(0), m.numeros().get(1), m.numeros().get(2)));
         } else if (m.tipo() == Red.CERRAR) {
             if (mc.screen instanceof MiniJuego) mc.setScreen(null);
+        } else if (m.tipo() == Red.FORCEJEO) {
+            mc.setScreen(new Forcejeo(m.numeros().get(0)));
         } else if (m.tipo() == Red.JUEGO) {
             mc.setScreen(MiniJuego.crear(m.numeros().get(0), m.numeros().get(1)));
         } else {

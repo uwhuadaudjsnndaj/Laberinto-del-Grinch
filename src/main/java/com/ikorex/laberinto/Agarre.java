@@ -30,9 +30,44 @@ final class Agarre {
         float yaw;
         int t;
         boolean eliminar;
+        boolean escapable;
     }
 
     private static final Map<UUID, Dato> activos = new HashMap<>();
+    private static final Map<UUID, Integer> veces = new HashMap<>();
+    private static final Map<UUID, Integer> protegidos = new HashMap<>();
+
+    /** Solo las capturas de duendes y muñecos dan la oportunidad de soltarse. */
+    static void permitirEscape(ServerPlayer p) {
+        Dato d = activos.get(p.getUUID());
+        if (d == null) return;
+        d.escapable = true;
+        int antes = veces.merge(p.getUUID(), 1, Integer::sum) - 1;
+        Red.enviar(p, Red.FORCEJEO, List.of(), List.of(antes));
+    }
+
+    static boolean soltar(ServerPlayer p) {
+        Dato d = activos.get(p.getUUID());
+        // ni instantaneo (trampa) ni despues de que la mano ya lo estrello
+        if (d == null || !d.escapable || d.t < 15 || d.t > ManoSombra.TIRON) return false;
+        ServerLevel level = p.serverLevel();
+        escombros(level, d, 90, 0.5);
+        anillo(level, d, 1.5);
+        anillo(level, d, 2.5);
+        level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, d.pos.x, d.pos.y + 1, d.pos.z, 60, 0.4, 0.6, 0.4, 0.4);
+        level.playSound(null, d.pos.x, d.pos.y, d.pos.z, SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.6F, 1.3F);
+        cancelar(p.getUUID());
+        protegidos.put(p.getUUID(), p.server.getTickCount() + 100);
+        p.removeEffect(MobEffects.DARKNESS);
+        p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 100, 1, false, false));
+        p.setDeltaMovement(0, 0.5, 0);
+        p.hurtMarked = true;
+        return true;
+    }
+
+    static boolean inmune(ServerPlayer p) {
+        return p.server.getTickCount() < protegidos.getOrDefault(p.getUUID(), 0);
+    }
     private static final DustParticleOptions ROJO = new DustParticleOptions(new Vector3f(0.85F, 0.08F, 0.12F), 1.5F);
     private static final DustParticleOptions VERDE = new DustParticleOptions(new Vector3f(0.20F, 0.70F, 0.20F), 1.5F);
     private static final DustParticleOptions BLANCO = new DustParticleOptions(new Vector3f(1F, 1F, 1F), 1.5F);
@@ -49,6 +84,7 @@ final class Agarre {
         Dato ya = activos.get(p.getUUID());
         if (ya != null) {
             ya.eliminar |= eliminar;
+            ya.escapable = false; // la purga no se puede esquivar
             return;
         }
         ServerLevel level = p.serverLevel();
@@ -196,5 +232,7 @@ final class Agarre {
     static void limpiar() {
         activos.values().forEach(d -> d.mano.discard());
         activos.clear();
+        veces.clear();
+        protegidos.clear();
     }
 }
